@@ -4,14 +4,30 @@ set -euo pipefail
 # ===========================================================================
 # run-sandboxed.sh -- Launch a command inside a sandbox-exec policy.
 #
-# Reads the durable profile from ~/.config/sandbox-exec/agent.sb and
-# generates dynamic workdir, --add-dirs, and worktree rules at launch time.
-# Writes a temporary policy file, runs sandbox-exec, then cleans up.
+# Builds the effective policy at launch time and runs the command under
+# sandbox-exec. Policy order (later rules win):
+#   1. agent.sb                    durable base profile
+#   2. agents/<name>.sb            per-agent state/tokens (--agent)
+#   3. dynamic grants              workdir, workspace, --add-dirs, worktrees
+#   4. hard denies                 control plane, .git/hooks
+# This script, agent.sb, and agents/ are installed from the Nix store (see
+# nix/home-manager/modules/darwin.nix) and are found next to this script.
+# Secret-shaped environment variables are dropped before exec.
 #
 # Usage:
 #   run-sandboxed.sh [options] [--] <command> [args...]
 #
 # Options:
+#   --agent=<a1,a2,...>      Agent fragment(s) from agents/ to include
+#                            (claude, codex, opencode, pi).
+#                            Without it only the base profile applies, so no
+#                            agent's tokens or state are reachable. Include every
+#                            agent the session will shell out to.
+#   --pass-env=<N1,N2,...>   Extra environment variables to keep even if their
+#                            name looks secret-shaped (globs allowed, e.g. FOO_*).
+#                            Also read from $SANDBOX_PASS_ENV.
+#   --unlock-control-plane   Allow writes to the dotfiles Nix/sandbox files.
+#                            Implied when the workdir is inside the dotfiles repo.
 #   --workdir=<path>         Explicit workdir (default: pwd -P)
 #   --add-dirs=<p1:p2:...>   Colon-separated directories to grant read/write
 #   --add-dirs-ro=<p1:p2:..> Colon-separated directories to grant read-only
@@ -26,7 +42,25 @@ set -euo pipefail
 # Modeled on Agent Safehouse (github.com/eugene1g/agent-safehouse)
 # ===========================================================================
 
-DURABLE_PROFILE="${HOME}/.config/sandbox-exec/agent.sb"
+# Resolve our own directory (physical path) so the profile, fragments, and
+# control-plane marker are always the ones installed alongside this script.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+DURABLE_PROFILE="${SCRIPT_DIR}/agent.sb"
+AGENT_DIR="${SCRIPT_DIR}/agents"
+
+# The dotfiles checkout whose Nix and sandbox files agents must not edit.
+# home-manager writes its path to ./control-plane; when running straight from
+# the repo (testing, --dry-run) fall back to the repo this script lives in.
+CONTROL_PLANE=""
+if [[ -f "${SCRIPT_DIR}/control-plane" ]]; then
+	CONTROL_PLANE="$(<"${SCRIPT_DIR}/control-plane")"
+elif [[ -f "${SCRIPT_DIR}/../flake.nix" ]]; then
+	CONTROL_PLANE="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+fi
+
+# Environment variables with secret-shaped names are removed before exec
+# unless they match one of these (comma-separated globs).
+PASS_ENV_DEFAULT="GRAFANA_URL,GRAFANA_SERVICE_ACCOUNT_TOKEN,CONTEXT7_API_KEY,BRAVE_SEARCH_API_KEY,SIGIL_API_TOKEN,SUPERSET_*,CLAUDE_CODE_*"
 
 # ---------------------------------------------------------------------------
 # Argument parsing
@@ -35,12 +69,27 @@ DURABLE_PROFILE="${HOME}/.config/sandbox-exec/agent.sb"
 opt_workdir=""
 opt_add_dirs=""
 opt_add_dirs_ro=""
+opt_agents=""
+opt_pass_env="${SANDBOX_PASS_ENV:-}"
+opt_unlock_control_plane=0
 opt_dry_run=0
 opt_no_workspace_scope=0
 command_args=()
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
+	--agent=*)
+		opt_agents="${1#--agent=}"
+		shift
+		;;
+	--pass-env=*)
+		opt_pass_env="${opt_pass_env:+${opt_pass_env},}${1#--pass-env=}"
+		shift
+		;;
+	--unlock-control-plane)
+		opt_unlock_control_plane=1
+		shift
+		;;
 	--workdir=*)
 		opt_workdir="${1#--workdir=}"
 		shift
@@ -390,8 +439,130 @@ if [[ ! -f "$DURABLE_PROFILE" ]]; then
 	exit 1
 fi
 
-# Read the durable profile, then append dynamic rules.
-policy_content="$(cat "$DURABLE_PROFILE")$(build_dynamic_policy)"
+# ---------------------------------------------------------------------------
+# Agent fragments
+#
+# Validated here, in the main shell: an `exit` inside the $(...) used to build
+# the policy would only end the subshell and silently drop the fragment.
+# ---------------------------------------------------------------------------
+
+agent_names=()
+if [[ -n "$opt_agents" ]]; then
+	IFS=',' read -ra agent_names <<<"$opt_agents"
+	for agent_name in "${agent_names[@]}"; do
+		if [[ ! "$agent_name" =~ ^[a-z0-9-]+$ ]]; then
+			echo "Error: invalid --agent name: '${agent_name}'" >&2
+			exit 1
+		fi
+		if [[ ! -f "${AGENT_DIR}/${agent_name}.sb" ]]; then
+			echo "Error: no agent profile '${agent_name}' (expected ${AGENT_DIR}/${agent_name}.sb)" >&2
+			exit 1
+		fi
+	done
+fi
+
+build_agent_policy() {
+	local agent_name
+	for agent_name in "${agent_names[@]:-}"; do
+		[[ -z "$agent_name" ]] && continue
+		echo ""
+		echo ";; ==========================================================================="
+		echo ";; Agent fragment: ${agent_name}"
+		echo ";; ==========================================================================="
+		cat "${AGENT_DIR}/${agent_name}.sb"
+	done
+}
+
+# ---------------------------------------------------------------------------
+# Control plane
+#
+# The dotfiles Nix config decides what the sandbox is (aliases, profile
+# install) and gets applied with darwin-rebuild, so write access to it is
+# write access to the next sandbox. It is locked unless the session is rooted
+# in the dotfiles repo itself or --unlock-control-plane is passed.
+# ---------------------------------------------------------------------------
+
+control_plane_locked=0
+if [[ -n "$CONTROL_PLANE" && $opt_unlock_control_plane -eq 0 ]]; then
+	if [[ "$effective_workdir" != "$CONTROL_PLANE" && "$effective_workdir" != "$CONTROL_PLANE"/* ]]; then
+		control_plane_locked=1
+	fi
+fi
+
+# ---------------------------------------------------------------------------
+# Hard denies
+#
+# Emitted last so they override every grant above, including the dynamic
+# workspace-wide read/write grant.
+# ---------------------------------------------------------------------------
+
+build_hard_denies() {
+	echo ""
+	echo ";; ==========================================================================="
+	echo ";; Hard denies (emitted last; they override the grants above)"
+	echo ";; ==========================================================================="
+
+	echo ""
+	echo ";; Git hooks run with your privileges the next time git runs outside the"
+	echo ";; sandbox. Install hooks (lefthook, husky, pre-commit) outside it."
+	echo ";; This does not cover config keys that also execute code (core.hooksPath,"
+	echo ";; core.fsmonitor, core.sshCommand, aliases); .git/config stays writable."
+	echo '(deny file-write* (regex #"/\.git/(modules/.+/)?hooks(/|$)"))'
+
+	if [[ $control_plane_locked -eq 1 ]]; then
+		echo ""
+		echo ";; Control plane (locked): ${CONTROL_PLANE}"
+		echo "(deny file-write*"
+		local rel
+		for rel in sandbox-exec nix flake.nix flake.lock install install-unit update-unit create-unit units workmux; do
+			echo "    (subpath \"${CONTROL_PLANE}/${rel}\")"
+		done
+		echo ")"
+	fi
+}
+
+# ---------------------------------------------------------------------------
+# Environment scrubbing
+#
+# Names that look like secrets are dropped unless they match the pass list.
+# This is a name heuristic, not an allowlist: a secret with an unremarkable
+# name still gets through.
+# ---------------------------------------------------------------------------
+
+scrub_args=()
+scrubbed_names=()
+build_scrub_args() {
+	local pass_list="${PASS_ENV_DEFAULT}${opt_pass_env:+,${opt_pass_env}}"
+	local -a patterns
+	IFS=',' read -ra patterns <<<"$pass_list"
+
+	# `declare -px` rather than `env` or `compgen -e`: values can contain
+	# newlines, and Nix-provided bash builds may not ship compgen.
+	local name pattern keep
+	for name in $(declare -px | sed -n 's/^declare -x \([A-Za-z_][A-Za-z0-9_]*\).*/\1/p'); do
+		case "$name" in
+		*TOKEN* | *SECRET* | *PASSWORD* | *PASSWD* | *API_KEY* | *APIKEY* | *CREDENTIAL* | *PRIVATE_KEY* | *ACCESS_KEY* | *AUTH_KEY) ;;
+		*) continue ;;
+		esac
+
+		keep=0
+		for pattern in "${patterns[@]}"; do
+			# shellcheck disable=SC2053 # the pattern is a glob on purpose
+			if [[ -n "$pattern" && "$name" == $pattern ]]; then
+				keep=1
+				break
+			fi
+		done
+		if [[ $keep -eq 0 ]]; then
+			scrub_args+=("-u" "$name")
+			scrubbed_names+=("$name")
+		fi
+	done
+}
+build_scrub_args
+
+# Durable profile, then agent fragments, then dynamic grants, then hard denies.
+policy_content="$(cat "$DURABLE_PROFILE")$(build_agent_policy)$(build_dynamic_policy)$(build_hard_denies)"
 
 # ---------------------------------------------------------------------------
 # Dry-run mode
@@ -399,6 +570,7 @@ policy_content="$(cat "$DURABLE_PROFILE")$(build_dynamic_policy)"
 
 if [[ $opt_dry_run -eq 1 ]]; then
 	echo "$policy_content"
+	echo ";; Environment variables that would be removed: ${scrubbed_names[*]:-(none)}" >&2
 	exit 0
 fi
 
@@ -415,4 +587,8 @@ trap cleanup EXIT INT TERM
 tmp_policy="$(mktemp "${TMPDIR:-/tmp}/agent-sandbox-policy.XXXXXX")"
 echo "$policy_content" >"$tmp_policy"
 
-exec sandbox-exec -f "$tmp_policy" "${command_args[@]}"
+# Hooks are denied above, so don't let `git init`/`git clone` try to create
+# .git/hooks from the default template.
+export GIT_TEMPLATE_DIR=/private/var/empty
+
+exec env ${scrub_args[@]+"${scrub_args[@]}"} sandbox-exec -f "$tmp_policy" "${command_args[@]}"

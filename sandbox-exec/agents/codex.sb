@@ -1,0 +1,48 @@
+;; ---------------------------------------------------------------------------
+;; Agent fragment: Codex (--agent=codex)
+;; Appended after the base profile by run-sandboxed.sh.
+;; Reference: 60-agents/codex.sb
+;; ---------------------------------------------------------------------------
+
+(allow file-read* file-write*
+    (home-subpath "/.codex")                                          ;; Includes auth.json; only granted to codex sessions.
+    (home-subpath "/.cache/codex")
+)
+
+;; The binary is /opt/homebrew/bin/codex (alias in zsh.nix); ~/.local/bin/codex*
+;; stays read-only via the base profile.
+
+;; Hooks, instructions, rules, skills, and plugins are code that codex loads
+;; (hooks.json runs commands; skills and rules steer the model), so a write here
+;; would persist into later sessions. The files you edit are live-linked into the
+;; dotfiles repo (nix/home-manager/modules/codex.nix); seatbelt checks the
+;; resolved target, so those edits still go through and show up in `git diff`.
+;; Everything else under these paths is read-only: install plugins and skills
+;; outside the sandbox. auth.json, sessions, and the sqlite state stay writable.
+;;
+;; The one exception is config.toml: codex rewrites it constantly (a trust entry
+;; per directory), so it is a plain, writable file rather than a live link.
+;; It can still carry executable settings (notify, mcp_servers), so review it
+;; occasionally. It is simply absent from this deny list.
+(deny file-write*
+    (home-literal "/.codex/hooks.json")
+    (home-literal "/.codex/AGENTS.md")
+    (home-literal "/.codex/USER.md")
+    (home-subpath "/.codex/agents")
+    (home-subpath "/.codex/prompts")
+    (home-subpath "/.codex/rules")
+    (home-subpath "/.codex/skills")
+    (home-subpath "/.codex/plugins")
+)
+
+;; Later rule wins: codex maintains its bundled system skills here at startup.
+(allow file-write*
+    (home-subpath "/.codex/skills/.system")
+)
+
+(allow file-read*
+    (home-literal "/Library/Preferences/com.openai.codex.plist")
+    (literal "/Library/Preferences/com.openai.codex.plist")
+    (literal "/Library/Managed Preferences/com.openai.codex.plist")
+    (subpath "/etc/codex")
+)

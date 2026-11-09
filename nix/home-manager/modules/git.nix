@@ -100,7 +100,6 @@ in
         "*.iml"
         "*.project"
         ".DS_Store"
-        ".aider*"
         ".codespellrc"
         ".direnv"
         ".env"

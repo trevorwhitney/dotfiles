@@ -8,6 +8,7 @@
     ../modules/bash.nix
     ../modules/change-background.nix
     ../modules/claude-code.nix
+    ../modules/codex.nix
     ../modules/darwin.nix
     ../modules/env.nix
     ../modules/ghostty

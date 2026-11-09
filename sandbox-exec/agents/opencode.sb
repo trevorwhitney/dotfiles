@@ -1,0 +1,31 @@
+;; ---------------------------------------------------------------------------
+;; Agent fragment: OpenCode (--agent=opencode)
+;; Appended after the base profile by run-sandboxed.sh.
+;; Reference: 60-agents/opencode.sb
+;; ---------------------------------------------------------------------------
+
+(allow file-read* file-write*
+    (home-literal "/.config")                                         ;; mkdir -p for ~/.config/opencode.
+    (home-literal "/.cache")                                          ;; mkdir -p for ~/.cache/opencode.
+    (home-literal "/.local")                                          ;; mkdir -p for ~/.local/{share,state}/opencode.
+    (home-literal "/.local/share")
+    (home-literal "/.local/state")
+    (home-subpath "/.opencode")
+    (home-subpath "/.config/opencode")
+    (home-subpath "/.cache/opencode")
+    (home-subpath "/.local/share/opencode")
+    (home-subpath "/.local/share/opentui")
+    (home-subpath "/.local/state/opencode")
+    (home-literal "/.opencode.json")
+)
+
+;; The binary comes from the Nix store (alias in zsh.nix); a self-installed
+;; copy under ~/.opencode/bin or ~/.local/bin must not be replaceable.
+(deny file-write*
+    (home-subpath "/.opencode/bin")
+)
+
+(allow file-read*
+    (home-prefix "/bin/opencode")
+    (home-subpath "/.config/github-copilot")                          ;; Copilot token read for auth.
+)

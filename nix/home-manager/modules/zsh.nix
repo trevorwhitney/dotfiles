@@ -253,16 +253,21 @@ in
         newt = "${pkgs.dotfiles}/bin/newwt";
 
         # sandboxed agent aliases
-        # The wrapper reads ~/.config/sandbox-exec/agent.sb and generates
-        # dynamic workdir + worktree rules at launch time.
+        # The wrapper (installed from the Nix store) builds the policy from
+        # agent.sb + agents/<name>.sb and generates dynamic workdir + worktree
+        # rules at launch time.
+        # --agent=<name>[,<name>] picks which agents' state and tokens are
+        # reachable; add every agent a session shells out to.
         # Use --add-dirs=<path> to grant additional read/write directories.
+        # Tail sandbox denials while debugging a failing agent session.
+        # Full path: zsh has a `log` builtin that shadows /usr/bin/log.
+        sandbox-log = "/usr/bin/log stream --style compact --predicate 'sender == \"Sandbox\"' ";
         safe = "$HOME/.config/sandbox-exec/run-sandboxed.sh ";
-        aider = "$HOME/.config/sandbox-exec/run-sandboxed.sh $HOME/.local/bin/aider ";
-        claude = "$HOME/.config/sandbox-exec/run-sandboxed.sh ${pkgs.claude-code}/bin/claude --dangerously-skip-permissions ";
-        codex = "$HOME/.config/sandbox-exec/run-sandboxed.sh /opt/homebrew/bin/codex ";
+        claude = "$HOME/.config/sandbox-exec/run-sandboxed.sh --agent=claude ${pkgs.claude-code}/bin/claude --dangerously-skip-permissions ";
+        codex = "$HOME/.config/sandbox-exec/run-sandboxed.sh --agent=codex /opt/homebrew/bin/codex ";
         oc-unboxed = "${pkgs.opencode}/bin/opencode ";
-        opencode = "$HOME/.config/sandbox-exec/run-sandboxed.sh ${pkgs.opencode}/bin/opencode ";
-        pi = "$HOME/.config/sandbox-exec/run-sandboxed.sh $HOME/.npm-global/bin/pi ";
+        opencode = "$HOME/.config/sandbox-exec/run-sandboxed.sh --agent=opencode ${pkgs.opencode}/bin/opencode ";
+        pi = "$HOME/.config/sandbox-exec/run-sandboxed.sh --agent=pi $HOME/.npm-global/bin/pi ";
         pi-unboxed = "$HOME/.npm-global/bin/pi ";
 
         # aliases to launch agent in a vim context

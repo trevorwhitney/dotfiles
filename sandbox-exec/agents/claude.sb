@@ -1,0 +1,78 @@
+;; ---------------------------------------------------------------------------
+;; Agent fragment: Claude Code (--agent=claude)
+;; Appended after the base profile by run-sandboxed.sh.
+;; Reference: 60-agents/claude-code.sb
+;; ---------------------------------------------------------------------------
+
+(allow file-read* file-write*
+    (home-subpath "/.cache/claude")
+    (home-subpath "/.claude")                                         ;; State; code/instruction dirs are carved out below.
+    (home-prefix "/.claude.json")                                     ;; Also covers .claude.json.* backups and temp files.
+    (home-literal "/.claude.lock")
+    (home-subpath "/.config/claude")
+    (home-subpath "/.local/state/claude")
+    (home-subpath "/.local/share/claude")
+)
+
+;; The binary comes from the Nix store (alias in zsh.nix) and updates are
+;; disabled, so ~/.local/bin/claude* stays read-only via the base profile.
+
+(allow file-read*
+    (home-literal "/.mcp.json")
+    (home-literal "/Library/Application Support/Claude/claude_desktop_config.json")
+    (subpath "/Library/Application Support/ClaudeCode/.claude")
+    (literal "/Library/Application Support/ClaudeCode/managed-settings.json")
+    (literal "/Library/Application Support/ClaudeCode/managed-mcp.json")
+    (literal "/Library/Application Support/ClaudeCode/CLAUDE.md")
+)
+
+;; Code and instructions Claude loads at startup. Read-only so a session
+;; cannot plant hooks, plugins, or skills that a later session (possibly an
+;; unsandboxed one) would run. Install or update these outside the sandbox.
+;;
+;; settings.json and CLAUDE.md are live-linked into the dotfiles repo
+;; (dotfiles.liveLinks). Seatbelt evaluates the resolved target, so edits to
+;; them still go through, persist, and show up in `git diff`.
+(deny file-write*
+    (home-subpath "/.claude/hooks")
+    (home-subpath "/.claude/commands")
+    (home-subpath "/.claude/agents")
+    (home-subpath "/.claude/skills")
+    (home-subpath "/.claude/plugins")
+)
+
+;; Later rule wins: plugin runtime data stays writable.
+(allow file-write*
+    (home-subpath "/.claude/plugins/data")
+)
+
+;; VS Code editor handoff metadata (for Ctrl+G).
+(allow file-read-metadata
+    (literal "/Applications")
+    (subpath "/Applications/Visual Studio Code.app")
+    (subpath "/Applications/Visual Studio Code - Insiders.app")
+)
+
+;; -- Voice mode: microphone / CoreAudio --
+;; Claude Code voice mode captures audio via CoreAudio. Needs the audio
+;; daemons, HAL plugin reads, and TCC lookup for the microphone consent check.
+;; The TCC prompt is attributed to the terminal app, which must have
+;; Microphone enabled in System Settings > Privacy & Security.
+;; iokit-open is already granted in the chrome-devtools-mcp section.
+
+(allow device-microphone)
+
+(allow mach-lookup
+    (global-name "com.apple.audio.coreaudiod")                        ;; CoreAudio daemon.
+    (global-name "com.apple.audio.audiohald")                         ;; Audio HAL.
+    (global-name "com.apple.audio.AudioComponentRegistrar")           ;; AudioUnit/codec component registry.
+    (global-name "com.apple.tccd")                                    ;; Microphone consent check.
+    (global-name "com.apple.tccd.system")
+)
+
+(allow file-read*
+    (subpath "/Library/Audio")                                        ;; HAL plugins, audio components.
+    (home-subpath "/Library/Audio")
+    (home-prefix "/Library/Preferences/com.apple.coreaudio")
+    (literal "/Library/Preferences/com.apple.audio.SystemSettings.plist")
+)

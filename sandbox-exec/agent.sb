@@ -6,10 +6,18 @@
 ;; User:    twhitney
 ;; Style:   Modeled on Agent Safehouse (github.com/eugene1g/agent-safehouse)
 ;;
-;; This is the durable, machine-local portion of the policy.
-;; The companion wrapper script (run-sandboxed.sh) generates dynamic
-;; workdir, --add-dirs, and worktree rules at launch time and prepends
-;; them to a temporary copy of this profile before invoking sandbox-exec.
+;; This is the durable, machine-local portion of the policy. It is installed
+;; from the Nix store (nix/home-manager/modules/darwin.nix), not live-linked,
+;; so a sandboxed agent cannot rewrite its own policy.
+;;
+;; The companion wrapper script (run-sandboxed.sh) builds the effective policy
+;; at launch time, in this order:
+;;   1. this file (base)
+;;   2. agents/<name>.sb for each --agent=<name> (per-agent state and tokens)
+;;   3. dynamic workdir, --add-dirs, and worktree grants
+;;   4. hard denies (control plane, .git/hooks)
+;; Later rules win, so anything that must override a dynamic grant has to be
+;; emitted by the wrapper, not written here.
 ;; ===========================================================================
 
 ;; ---------------------------------------------------------------------------
@@ -81,6 +89,7 @@
     (literal "/private/etc/localtime")                                ;; Localtime symlink.
     (literal "/etc")                                                  ;; Compatibility symlink root.
     (literal "/var")                                                  ;; Compatibility symlink root.
+    (subpath "/private/var/empty")                                    ;; Empty git template dir (GIT_TEMPLATE_DIR in the wrapper).
 )
 
 ;; -- XDG/home probe paths (metadata only) --
@@ -247,49 +256,39 @@
 
 ;; ---------------------------------------------------------------------------
 ;; 30 -- Toolchain: Node.js
-;; Node.js runtime with npm, yarn, pnpm, and corepack paths.
-;; Reference: 30-toolchains/node.sb
+;; Caches and package stores are writable. Global-install dirs and package-manager
+;; config (registry URLs, auth) are read-only: install global tools outside the
+;; sandbox. Reference: 30-toolchains/node.sb
 ;; ---------------------------------------------------------------------------
 
 (allow file-read* file-write*
-    ;; npm
+    ;; npm caches and logs
     (home-subpath "/.npm")
-    (home-subpath "/.npm-global")                                      ;; npm global prefix (user-writable alternative to Nix store).
-    (home-subpath "/.config/npm")
     (home-subpath "/.cache/npm")
-    (home-subpath "/.cache/node")
+    (home-subpath "/.cache/node")                                     ;; Also covers corepack.
     (home-subpath "/.cache/prisma")
     (home-subpath "/Library/Caches/npm")
-    (home-literal "/.npmrc")
+    (home-subpath "/Library/Caches/node/corepack")
 
-    ;; configstore
+    ;; configstore (update-notifier state)
     (home-subpath "/.config/configstore")
 
     ;; node-gyp
     (home-subpath "/.node-gyp")
     (home-subpath "/.cache/node-gyp")
 
-    ;; pnpm
-    (home-subpath "/.config/pnpm")
+    ;; pnpm: content store and state only
     (home-subpath "/.pnpm-state")
     (home-subpath "/.pnpm-store")
-    (home-subpath "/.local/share/pnpm")
+    (home-subpath "/.local/share/pnpm/store")
     (home-subpath "/.local/state/pnpm")
-    (home-subpath "/Library/pnpm")
+    (home-subpath "/Library/pnpm/store")
     (home-subpath "/Library/Caches/pnpm")
-    (home-subpath "/Library/Preferences/pnpm")
 
-    ;; yarn (classic + modern)
-    (home-subpath "/.yarn")
-    (home-literal "/.yarnrc")
-    (home-literal "/.yarnrc.yml")
-    (home-subpath "/.config/yarn")
+    ;; yarn caches
+    (home-subpath "/.yarn/berry")
     (home-subpath "/.cache/yarn")
     (home-subpath "/Library/Caches/Yarn")
-
-    ;; corepack
-    (home-subpath "/.cache/node/corepack")
-    (home-subpath "/Library/Caches/node/corepack")
 
     ;; Node ecosystem caches
     (home-subpath "/Library/Caches/typescript")
@@ -301,91 +300,84 @@
     (home-subpath "/Library/Application Support/turborepo")
 )
 
+(allow file-read*
+    (home-subpath "/.npm-global")                                     ;; npm global prefix (pi lives here); bin/ is on PATH.
+    (home-subpath "/.config/npm")
+    (home-literal "/.npmrc")                                          ;; Registry auth; read for private installs, not writable.
+    (home-subpath "/.config/pnpm")
+    (home-subpath "/.local/share/pnpm")                               ;; Global bins.
+    (home-subpath "/Library/pnpm")
+    (home-subpath "/Library/Preferences/pnpm")
+    (home-subpath "/.yarn")                                           ;; Global bins.
+    (home-literal "/.yarnrc")
+    (home-literal "/.yarnrc.yml")
+    (home-subpath "/.config/yarn")
+)
 ;; ---------------------------------------------------------------------------
 ;; 30 -- Toolchain: Go
-;; Go toolchain, module cache, and build cache paths.
-;; Reference: 30-toolchains/go.sb
+;; Module/build caches are writable. ~/go/bin (on PATH) and the go env file
+;; (GOFLAGS=-toolexec=... runs arbitrary programs) are read-only; `go install`
+;; needs GOBIN pointed at a writable dir. Reference: 30-toolchains/go.sb
 ;; ---------------------------------------------------------------------------
 
 (allow file-read* file-write*
-    (home-subpath "/go")                                              ;; GOPATH default.
+    (home-subpath "/go/pkg")                                          ;; Module cache and sumdb.
     (home-subpath "/.cache/go-build")
     (home-subpath "/Library/Caches/go-build")
-    (home-subpath "/.config/go")
     (home-subpath "/.cache/golangci-lint")
     (home-subpath "/Library/Caches/golangci-lint")
-    (home-subpath "/.config/golangci-lint")
     (home-subpath "/.local/share/go")
     (home-subpath "/.cache/gopls")
 )
 
+(allow file-read*
+    (home-subpath "/go")                                              ;; GOPATH, including bin/.
+    (home-subpath "/.config/go")
+    (home-subpath "/.config/golangci-lint")
+)
 ;; ---------------------------------------------------------------------------
 ;; 30 -- Toolchain: Python
-;; Python runtime, pip, uv, and virtualenv paths.
-;; Reference: 30-toolchains/python.sb
+;; Caches and virtualenvs are writable. Tool installs (uv tools/pythons, pipx,
+;; pyenv shims), index config (pip.conf/uv.toml), and IPython startup scripts are
+;; read-only. Reference: 30-toolchains/python.sb
 ;; ---------------------------------------------------------------------------
 
 (allow file-read* file-write*
-    (home-literal "/.local/bin/uv")
-    (home-literal "/.local/bin/uvx")
-    (home-subpath "/.local/share/uv")
     (home-subpath "/.local/state/uv")
-    (home-subpath "/.local/pipx")
     (home-subpath "/.cache/uv")
     (home-subpath "/Library/Caches/uv")
-    (home-subpath "/.config/uv")
     (home-subpath "/.cache/pip")
-    (home-subpath "/.config/pip")
     (home-subpath "/Library/Caches/pip")
     (home-subpath "/.cache/pre-commit")
     (home-subpath "/.cache/mypy")
     (home-subpath "/.cache/ruff")
     (home-subpath "/.virtualenvs")
-    (home-subpath "/.ipython")
-    (home-subpath "/.pyenv")
     (home-literal "/.python_history")
 )
 
-;; ---------------------------------------------------------------------------
-;; 30 -- Toolchain: Java (minimal; Nix-managed JDK)
-;; Reference: 30-toolchains/java.sb
-;; ---------------------------------------------------------------------------
-
 (allow file-read*
-    (subpath "/Library/Java")                                         ;; System JDK bundles (read-only).
+    (home-subpath "/.local/share/uv")                                 ;; uv tools/ and managed pythons.
+    (home-subpath "/.local/pipx")
+    (home-subpath "/.config/uv")
+    (home-subpath "/.config/pip")
+    (home-subpath "/.pyenv")
+    (home-subpath "/.ipython")
 )
 
-(allow file-read* file-write*
-    (home-subpath "/.m2")
-    (home-subpath "/.gradle")
-    (home-subpath "/.java")
-    (home-subpath "/Library/Java")                                    ;; User-local JDK bundles.
+;; ---------------------------------------------------------------------------
+;; 30 -- System helpers (not language-specific)
+;; Carried over from the Java section: both services are used by non-JVM tools
+;; (temp-dir discovery via confstr, group membership via getgrouplist).
+;; ---------------------------------------------------------------------------
+
+(allow mach-lookup
+    (global-name "com.apple.bsd.dirhelper")                           ;; Per-user temp directory discovery.
+    (global-name "com.apple.system.opendirectoryd.membership")        ;; Group membership queries.
 )
 
 (allow file-read-metadata
     (literal "/Library")
-    (literal "/Library/Internet Plug-Ins")
     (home-literal "/Library")
-    (home-literal "/Library/Internet Plug-Ins")
-)
-
-(allow sysctl-write
-    (sysctl-name "kern.grade_cputype")                                ;; Apple Silicon JVM startup.
-)
-
-(allow mach-lookup
-    (global-name "com.apple.bsd.dirhelper")                           ;; JVM temp directory discovery.
-    (global-name "com.apple.system.opendirectoryd.membership")        ;; Group membership queries.
-)
-
-;; ---------------------------------------------------------------------------
-;; 30 -- Toolchain: Ruby (system Ruby only; minimal)
-;; Reference: 30-toolchains/ruby.sb
-;; ---------------------------------------------------------------------------
-
-(allow file-read*
-    (literal "/Library/Ruby")
-    (subpath "/Library/Ruby/Gems")                                    ;; System gem catalog (read-only).
 )
 
 ;; ---------------------------------------------------------------------------
@@ -406,18 +398,19 @@
 ;; ---------------------------------------------------------------------------
 
 (allow file-read* file-write*
-    (home-subpath "/.skills")
-    (home-subpath "/.agents")
     (home-subpath "/.config/agentd")                                  ;; Shared agent daemon state/config.
     (home-prefix "/.local/state/agentd")                              ;; agentd state dir plus the sibling agentd.db and its
                                                                       ;; SQLite -wal/-shm sidecars; consult jobs read and write
                                                                       ;; the job DB directly.
-    (home-literal "/AGENTS.md")
 )
 
+;; Shared skills and instruction files are read-only: they are loaded by every
+;; agent, so a write here persists across agents and sessions. Per-agent state
+;; and tokens live in agents/<name>.sb, selected with --agent=<name>.
 (allow file-read*
-    (home-subpath "/.claude/agents")
-    (home-subpath "/.claude/skills")
+    (home-subpath "/.skills")
+    (home-subpath "/.agents")
+    (home-literal "/AGENTS.md")
     (home-literal "/CLAUDE.md")
 )
 
@@ -511,33 +504,6 @@
 )
 
 ;; ---------------------------------------------------------------------------
-;; 50 -- Integration: Google Drive (CloudStorage FUSE)
-;; Obsidian vaults and other working files live under the Google Drive
-;; File Provider mount at ~/Library/CloudStorage/GoogleDrive-<acct>/.
-;;
-;; Two access paths exist and both must resolve:
-;;   1. Canonical: ~/Library/CloudStorage/GoogleDrive-<acct>/My Drive/...
-;;   2. Symlinked: ~/Google Drive -> ~/Library/CloudStorage/GoogleDrive-<acct>
-;;
-;; The wrapper grants the CANONICAL workdir dynamically, but nothing grants
-;; the ~/Google Drive symlink node or traversal through it. When an agent is
-;; launched from a shell whose logical $PWD went through ~/Google Drive/...,
-;; opencode lstat()s the symlinked form and (deny default) returns EPERM,
-;; crashing at startup. These grants let both path forms resolve.
-;;
-;; read/write (not read-only): these are live working vaults edited in place.
-;; ---------------------------------------------------------------------------
-
-(allow file-read-metadata
-    (home-literal "/Google Drive")                                    ;; Symlink node traversal (~/Google Drive -> CloudStorage mount).
-    (home-literal "/Library/CloudStorage")                            ;; FUSE root traversal.
-)
-
-(allow file-read* file-write*
-    (home-subpath "/Library/CloudStorage")                            ;; Google Drive vaults/working files (writable).
-)
-
-;; ---------------------------------------------------------------------------
 ;; 50 -- Integration: Workmux
 ;; Worktree session manager state, config, and cache.
 ;; ---------------------------------------------------------------------------
@@ -561,22 +527,34 @@
 )
 
 ;; ---------------------------------------------------------------------------
-;; 50 -- Integration: Superset
-;; CLI shims, host manifests, local database, hooks, and orchestration state.
+;; 50 -- Integration: Paradev (formerly Superset)
+;; The `paradev` / `superset` CLI is used for orchestration only. The CLI talks
+;; to the host service, which runs outside the sandbox and does the real work.
+;; ~/.superset is a symlink to ~/.paradev, and seatbelt checks the resolved
+;; target, so one grant covers both names.
+;;
+;; Read-only: the directory holds CLI shims, hooks, and config that the host
+;; service and unsandboxed sessions execute. If the CLI fails, look for a
+;; file-write* denial (likely local.db-shm/-wal or a socket under ~/.paradev)
+;; in the Sandbox log and grant that one literal, not the directory.
 ;; ---------------------------------------------------------------------------
 
 (allow file-read*
     (home-subpath "/.superset")                                       ;; CLI state and host-service IPC metadata.
+    (home-subpath "/.paradev")                                       ;; CLI state and host-service IPC metadata.
 )
 
 (allow file-write*
     (home-literal "/.superset/config.json")
+    (home-literal "/.paradev/config.json")
     ;; Superset replaces config.json atomically through a sibling temp file.
     (regex (string-append "^" HOME_DIR "/\\.superset/\\.[0-9a-fA-F-]+\\.[0-9]+\\.config\\.tmp$"))
-    (home-prefix "/.superset/local.db")                               ;; SQLite database, journal, WAL, and shared-memory sidecars.
+    (regex (string-append "^" HOME_DIR "/\\.paradev/\\.[0-9a-fA-F-]+\\.[0-9]+\\.config\\.tmp$"))
 )
 
 (allow signal)                                                         ;; CLI probes the out-of-sandbox host service with kill(pid, 0).
+                                                                      ;; Broader than needed: also lets agents signal any process
+                                                                      ;; you own. Narrow it if the CLI works without it.
 
 ;; ---------------------------------------------------------------------------
 ;; 50 -- Integration: Cloud CLIs (gcloud, kubectl, grafana-assistant)
@@ -829,15 +807,24 @@
 ;; Reference: 55-integrations-optional/keychain.sb
 ;; ---------------------------------------------------------------------------
 
-(allow file-read* file-write*
+;; The keychain databases themselves are read-only. securityd (outside the
+;; sandbox) does the real writing, but the `security` CLI opens the SQLite
+;; keychain in-process and needs scratch files next to it (login.keychain-db.sb-*,
+;; -shm, -wal, -journal). Claude Code shells out to `security` to export the
+;; system CA certs, so without these writes it cannot verify TLS behind a
+;; corporate proxy (UNABLE_TO_GET_ISSUER_CERT_LOCALLY, and "couldn't load
+;; organization settings"). If keychain lookups fail again, look for a
+;; file-write* denial under ~/Library/Keychains in the Sandbox log.
+(allow file-read*
     (home-subpath "/Library/Keychains")
     (home-literal "/Library/Preferences/com.apple.security.plist")
-)
-
-(allow file-read*
     (literal "/Library/Preferences/com.apple.security.plist")
     (literal "/Library/Keychains/System.keychain")
     (subpath "/private/var/db/mds")
+)
+
+(allow file-write*
+    (regex (string-append "^" HOME_DIR "/Library/Keychains/([^/]+\\.keychain-db)(-shm|-wal|-journal|\\.sb-[^/]*)$"))
 )
 
 (allow file-read-metadata
@@ -861,12 +848,13 @@
 
 ;; ---------------------------------------------------------------------------
 ;; 55 -- Integration: direnv + nix-direnv
-;; Required so `direnv allow` and `direnv reload` work inside the sandbox.
+;; Required so `direnv reload` works inside the sandbox. `direnv allow` does not:
+;; it has to be run outside.
 ;;
 ;; Paths:
 ;;   ~/.config/direnv         -- direnvrc, user config.
 ;;   ~/.local/share/direnv    -- allowlist (hashes of authorized .envrc files);
-;;                               written by `direnv allow`.
+;;                               written by `direnv allow` (outside only).
 ;;   ~/.cache/direnv          -- nix-direnv flake profile cache, layout dir state.
 ;;
 ;; The per-project `.direnv/` directory is covered by the dynamic workdir grant.
@@ -875,9 +863,17 @@
 ;; ---------------------------------------------------------------------------
 
 (allow file-read* file-write*
+    (home-subpath "/.cache/direnv")
+)
+
+;; Read-only on purpose: ~/.local/share/direnv/allow is the gate that decides
+;; which .envrc files run outside the sandbox. If an agent could `direnv allow`,
+;; it could write an .envrc and approve it itself. With this read-only, an
+;; agent-edited .envrc is blocked until the user reviews and allows it. direnvrc
+;; (~/.config/direnv) is sourced by every .envrc, so it is read-only too.
+(allow file-read*
     (home-subpath "/.config/direnv")
     (home-subpath "/.local/share/direnv")
-    (home-subpath "/.cache/direnv")
 )
 
 ;; ---------------------------------------------------------------------------
@@ -901,122 +897,6 @@
     (home-literal "/.zshrc")
     (home-literal "/.zcompdump")
     (home-prefix "/.zcompdump")                                       ;; Versioned variants.
-)
-
-;; ---------------------------------------------------------------------------
-;; 60 -- Agent: Claude Code
-;; Claude Code CLI binary, state, config, and MCP integration paths.
-;; Reference: 60-agents/claude-code.sb
-;; ---------------------------------------------------------------------------
-
-(allow file-read* file-write*
-    (home-prefix "/.local/bin/claude")
-    (home-subpath "/.cache/claude")
-    (home-subpath "/.claude")
-    (home-prefix "/.claude.json")
-    (home-literal "/.claude.lock")
-    (home-subpath "/.config/claude")
-    (home-subpath "/.local/state/claude")
-    (home-subpath "/.local/share/claude")
-    (home-literal "/.mcp.json")
-)
-
-(allow file-read*
-    (home-prefix "/.claude.json.")
-    (home-literal "/Library/Application Support/Claude/claude_desktop_config.json")
-    (subpath "/Library/Application Support/ClaudeCode/.claude")
-    (literal "/Library/Application Support/ClaudeCode/managed-settings.json")
-    (literal "/Library/Application Support/ClaudeCode/managed-mcp.json")
-    (literal "/Library/Application Support/ClaudeCode/CLAUDE.md")
-)
-
-;; VS Code editor handoff metadata (for Ctrl+G).
-(allow file-read-metadata
-    (literal "/Applications")
-    (subpath "/Applications/Visual Studio Code.app")
-    (subpath "/Applications/Visual Studio Code - Insiders.app")
-)
-
-;; ---------------------------------------------------------------------------
-;; 60 -- Agent: Codex
-;; Codex CLI binary, state, and config paths.
-;; Reference: 60-agents/codex.sb
-;; ---------------------------------------------------------------------------
-
-(allow file-read* file-write*
-    (home-prefix "/.local/bin/codex")
-    (home-subpath "/.codex")
-    (home-subpath "/.cache/codex")
-)
-
-(allow file-read*
-    (home-literal "/Library/Preferences/com.openai.codex.plist")
-    (literal "/Library/Preferences/com.openai.codex.plist")
-    (literal "/Library/Managed Preferences/com.openai.codex.plist")
-    (subpath "/etc/codex")
-)
-
-;; ---------------------------------------------------------------------------
-;; 60 -- Agent: OpenCode
-;; OpenCode CLI binary, state, and config paths.
-;; Reference: 60-agents/opencode.sb
-;; ---------------------------------------------------------------------------
-
-(allow file-read* file-write*
-    (home-prefix "/.opencode/bin/opencode")
-    (home-prefix "/.local/bin/opencode")
-    (home-prefix "/bin/opencode")
-    (home-literal "/.config")                                         ;; mkdir -p for ~/.config/opencode.
-    (home-literal "/.cache")                                          ;; mkdir -p for ~/.cache/opencode.
-    (home-literal "/.local")                                          ;; mkdir -p for ~/.local/{share,state}/opencode.
-    (home-literal "/.local/share")
-    (home-literal "/.local/state")
-    (home-subpath "/.opencode")
-    (home-subpath "/.config/opencode")
-    (home-subpath "/.cache/opencode")
-    (home-subpath "/.local/share/opencode")
-    (home-subpath "/.local/share/opentui")
-    (home-subpath "/.local/state/opencode")
-    (home-literal "/.opencode.json")
-)
-
-(allow file-read*
-    (home-subpath "/.config/github-copilot")                          ;; Copilot token read for auth.
-)
-
-;; ---------------------------------------------------------------------------
-;; 60 -- Agent: Aider
-;; Aider CLI binary, state, and config paths.
-;; Reference: 60-agents/aider.sb
-;; ---------------------------------------------------------------------------
-
-(allow file-read* file-write*
-    (home-literal "/.local/bin/aider")
-    (home-subpath "/.aider")
-    (home-subpath "/.config/aider")
-    (home-subpath "/.cache/aider")
-    (home-subpath "/.local/share/aider")
-    (home-subpath "/.local/state/aider")
-    (home-literal "/.aider.conf.yml")
-    (home-literal "/.aider.model.settings.yml")
-)
-
-;; ---------------------------------------------------------------------------
-;; 60 -- Agent: Cursor
-;; Cursor Agent mode paths.
-;; Reference: 60-agents/cursor-agent.sb
-;; ---------------------------------------------------------------------------
-
-(allow file-read* file-write*
-    (home-subpath "/.cursor")
-    (home-subpath "/.config/cursor")
-    (home-subpath "/.cache/cursor")
-    (home-subpath "/Library/Application Support/Cursor")
-    (home-subpath "/Library/Caches/Cursor")
-)
-
-(allow file-read-metadata
-    (subpath "/Applications/Cursor.app")
 )
 
 ;; ---------------------------------------------------------------------------
@@ -1170,18 +1050,6 @@
 )
 
 ;; ---------------------------------------------------------------------------
-;; 60 -- Agent: Pi (pi-coding-agent)
-;; Pi coding agent CLI binary, state, config, sessions, and extensions.
-;; All global state lives under ~/.pi/agent/.
-;; Per-project .pi/ dirs are covered by the dynamic workdir grant.
-;; Reference: 60-agents/pi.sb
-;; ---------------------------------------------------------------------------
-
-(allow file-read* file-write*
-    (home-subpath "/.pi")                                             ;; Global config, sessions, extensions, skills, themes.
-)
-
-;; ---------------------------------------------------------------------------
 ;; Static read-only: ~/workspace
 ;; Broad read visibility across all projects so agents can reference code,
 ;; tooling, and shared assets in sibling repos.
@@ -1208,20 +1076,6 @@
 
 (allow file-read*
     (home-subpath "/workspace")                                       ;; Read-only baseline; workspace-wide RW is dynamic (workdir under ~/workspace).
-)
-
-;; ---------------------------------------------------------------------------
-;; Static read/write: Obsidian vaults (Google Drive)
-;; ---------------------------------------------------------------------------
-
-(allow file-read-metadata
-    (home-literal "/Library/CloudStorage")
-    (home-literal "/Library/CloudStorage/GoogleDrive-trevorjwhitney@gmail.com")
-    (home-literal "/Library/CloudStorage/GoogleDrive-trevorjwhitney@gmail.com/My Drive")
-)
-
-(allow file-read* file-write*
-    (home-subpath "/Library/CloudStorage/GoogleDrive-trevorjwhitney@gmail.com/My Drive/Obsidian")
 )
 
 ;; ---------------------------------------------------------------------------

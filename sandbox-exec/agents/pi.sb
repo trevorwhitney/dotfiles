@@ -1,0 +1,13 @@
+;; ---------------------------------------------------------------------------
+;; Agent fragment: Pi / pi-coding-agent (--agent=pi)
+;; Appended after the base profile by run-sandboxed.sh.
+;; All global state lives under ~/.pi/agent/. Per-project .pi/ dirs are
+;; covered by the dynamic workdir grant.
+;; Reference: 60-agents/pi.sb
+;; ---------------------------------------------------------------------------
+
+(allow file-read* file-write*
+    (home-subpath "/.pi")                                             ;; Global config, sessions, extensions, skills, themes.
+)
+
+;; The binary is ~/.npm-global/bin/pi, read-only via the base profile.

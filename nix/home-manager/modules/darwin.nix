@@ -70,15 +70,34 @@ in
     ];
   };
 
-  # macOS has no systemd/pam to provide XDG_RUNTIME_DIR.
   home.sessionVariables = {
+    # macOS has no systemd/pam to provide XDG_RUNTIME_DIR.
     XDG_RUNTIME_DIR = "${config.home.homeDirectory}/.local/runtime";
+
+    # Claude Code (Node) does not pick up the macOS system CAs on its own
+    # (NODE_USE_SYSTEM_CA alone fails with UNABLE_TO_GET_ISSUER_CERT_LOCALLY).
+    # Point it at the nix-darwin CA bundle, which is readable in the sandbox.
+    NODE_EXTRA_CA_CERTS = "/etc/ssl/certs/ca-certificates.crt";
   };
 
   dotfiles.liveLinks = {
     "${configHome}/workmux/config.yaml" = "${dotfilesPath}/workmux/config.yaml";
     "${configHome}/workmux/branch-name.sh" = "${dotfilesPath}/workmux/branch-name.sh";
-    "${configHome}/sandbox-exec/agent.sb" = "${dotfilesPath}/sandbox-exec/agent.sb";
-    "${configHome}/sandbox-exec/run-sandboxed.sh" = "${dotfilesPath}/sandbox-exec/run-sandboxed.sh";
+  };
+
+  # The sandbox policy is installed from the Nix store, not live-linked into
+  # the working copy. A sandboxed agent can write to ~/workspace, so a live link
+  # would let it rewrite its own policy; the store copy only changes when you
+  # run `rebuild`. New files under sandbox-exec/ must be `git add`ed first or
+  # the flake won't see them.
+  xdg.configFile = {
+    "sandbox-exec/agent.sb".source = ../../../sandbox-exec/agent.sb;
+    "sandbox-exec/agents".source = ../../../sandbox-exec/agents;
+    "sandbox-exec/run-sandboxed.sh" = {
+      source = ../../../sandbox-exec/run-sandboxed.sh;
+      executable = true;
+    };
+    # Which checkout the wrapper treats as the (write-locked) control plane.
+    "sandbox-exec/control-plane".text = dotfilesPath;
   };
 }

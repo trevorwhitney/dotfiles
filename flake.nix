@@ -119,7 +119,6 @@
         base
         // {
           inherit (unstablePackages)
-            aider-chat
             delve
             golangci-lint
             golangci-lint-langserver
@@ -246,7 +245,6 @@
 
       packages = {
         inherit (allPackages.${system})
-          aider-chat
           argo
           change-background
           chart-testing-3_8_0
