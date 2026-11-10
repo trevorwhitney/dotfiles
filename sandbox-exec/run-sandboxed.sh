@@ -591,4 +591,12 @@ echo "$policy_content" >"$tmp_policy"
 # .git/hooks from the default template.
 export GIT_TEMPLATE_DIR=/private/var/empty
 
+# Node-based agents (Claude Code 2.1.308+) fail TLS verification with only
+# NODE_USE_SYSTEM_CA set. Default to the nix-darwin CA bundle so every launch
+# path works even when the parent shell predates the home-manager session var.
+# An existing value (e.g. a corporate CA bundle) is left alone.
+if [[ -z "${NODE_EXTRA_CA_CERTS:-}" && -r /etc/ssl/certs/ca-certificates.crt ]]; then
+	export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+fi
+
 exec env ${scrub_args[@]+"${scrub_args[@]}"} sandbox-exec -f "$tmp_policy" "${command_args[@]}"

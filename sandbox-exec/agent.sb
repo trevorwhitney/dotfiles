@@ -807,24 +807,24 @@
 ;; Reference: 55-integrations-optional/keychain.sb
 ;; ---------------------------------------------------------------------------
 
-;; The keychain databases themselves are read-only. securityd (outside the
-;; sandbox) does the real writing, but the `security` CLI opens the SQLite
-;; keychain in-process and needs scratch files next to it (login.keychain-db.sb-*,
-;; -shm, -wal, -journal). Claude Code shells out to `security` to export the
-;; system CA certs, so without these writes it cannot verify TLS behind a
-;; corporate proxy (UNABLE_TO_GET_ISSUER_CERT_LOCALLY, and "couldn't load
-;; organization settings"). If keychain lookups fail again, look for a
-;; file-write* denial under ~/Library/Keychains in the Sandbox log.
-(allow file-read*
+;; Writable on purpose; do NOT make this read-only or limit it to sidecar files.
+;; The `security` CLI opens the SQLite keychain in-process (not via securityd),
+;; and both of these need to write the login keychain itself:
+;;   - Claude Code login: saving the OAuth credential replaces login.keychain-db
+;;     (denied as file-write-unlink -> "Couldn't save your login").
+;;   - Claude Code TLS: exporting system CA certs needs scratch files
+;;     (login.keychain-db.sb-*, -shm, -wal) -> UNABLE_TO_GET_ISSUER_CERT_LOCALLY.
+;; If keychain lookups fail, check the Sandbox log for denials under
+;; ~/Library/Keychains.
+(allow file-read* file-write*
     (home-subpath "/Library/Keychains")
     (home-literal "/Library/Preferences/com.apple.security.plist")
+)
+
+(allow file-read*
     (literal "/Library/Preferences/com.apple.security.plist")
     (literal "/Library/Keychains/System.keychain")
     (subpath "/private/var/db/mds")
-)
-
-(allow file-write*
-    (regex (string-append "^" HOME_DIR "/Library/Keychains/([^/]+\\.keychain-db)(-shm|-wal|-journal|\\.sb-[^/]*)$"))
 )
 
 (allow file-read-metadata
