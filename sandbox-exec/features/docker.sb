@@ -1,0 +1,34 @@
+;; ===========================================================================
+;; Feature: Docker via the sockguard proxy (run-sandboxed.sh --docker)
+;;
+;; The agent talks to a filtering proxy (launchd agent, see
+;; nix/home-manager/modules/sockguard.nix), never to OrbStack's own socket,
+;; which section 50 of agent.sb keeps denied.
+;;
+;; The real ~/.docker is not exposed: it holds registry credentials. The
+;; wrapper points DOCKER_CONFIG at a Nix-managed config (no credentials,
+;; plugin symlinks) and BUILDX_CONFIG at a writable state directory.
+;; ===========================================================================
+
+;; The proxy socket node, then connect(2) to it (a network-outbound op).
+(allow file-read* file-write*
+    (home-literal "/.local/state/sockguard/run/docker.sock")
+)
+(allow network-outbound
+    (remote unix-socket (path-regex (string-append "^" HOME_DIR "/\\.local/state/sockguard/run/docker\\.sock$")))
+)
+
+;; Nix-managed Docker CLI config: read-only.
+(allow file-read*
+    (home-subpath "/.config/sandbox-exec/docker-config")
+)
+
+;; buildx builder state.
+(allow file-read* file-write*
+    (home-subpath "/.local/state/sandbox-docker")
+)
+
+;; Plugin binaries the cli-plugins symlinks point at (compose, buildx).
+(allow file-read*
+    (subpath "/Applications/OrbStack.app/Contents/MacOS/xbin")
+)

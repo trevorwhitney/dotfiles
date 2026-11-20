@@ -26,6 +26,8 @@ set -euo pipefail
 #   --pass-env=<N1,N2,...>   Extra environment variables to keep even if their
 #                            name looks secret-shaped (globs allowed, e.g. FOO_*).
 #                            Also read from $SANDBOX_PASS_ENV.
+#   --docker                 Allow Docker, through the sockguard proxy (never
+#                            OrbStack's own socket). Sets DOCKER_HOST.
 #   --unlock-control-plane   Allow writes to the dotfiles Nix/sandbox files.
 #                            Implied when the workdir is inside the dotfiles repo.
 #   --workdir=<path>         Explicit workdir (default: pwd -P)
@@ -47,6 +49,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 DURABLE_PROFILE="${SCRIPT_DIR}/agent.sb"
 AGENT_DIR="${SCRIPT_DIR}/agents"
+FEATURE_DIR="${SCRIPT_DIR}/features"
+
+# Where --docker points the Docker CLI. Must match nix/home-manager/modules/sockguard.nix.
+DOCKER_PROXY_SOCKET="${HOME}/.local/state/sockguard/run/docker.sock"
 
 # The dotfiles checkout whose Nix and sandbox files agents must not edit.
 # home-manager writes its path to ./control-plane; when running straight from
@@ -72,6 +78,7 @@ opt_add_dirs_ro=""
 opt_agents=""
 opt_pass_env="${SANDBOX_PASS_ENV:-}"
 opt_unlock_control_plane=0
+opt_docker=0
 opt_dry_run=0
 opt_no_workspace_scope=0
 command_args=()
@@ -84,6 +91,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--pass-env=*)
 		opt_pass_env="${opt_pass_env:+${opt_pass_env},}${1#--pass-env=}"
+		shift
+		;;
+	--docker)
+		opt_docker=1
 		shift
 		;;
 	--unlock-control-plane)
@@ -473,6 +484,28 @@ build_agent_policy() {
 	done
 }
 
+# Feature fragments (currently just --docker). Same validation rule as agents.
+feature_names=()
+if [[ $opt_docker -eq 1 ]]; then
+	if [[ ! -f "${FEATURE_DIR}/docker.sb" ]]; then
+		echo "Error: no feature profile (expected ${FEATURE_DIR}/docker.sb)" >&2
+		exit 1
+	fi
+	feature_names+=("docker")
+fi
+
+build_feature_policy() {
+	local feature_name
+	for feature_name in "${feature_names[@]:-}"; do
+		[[ -z "$feature_name" ]] && continue
+		echo ""
+		echo ";; ==========================================================================="
+		echo ";; Feature fragment: ${feature_name}"
+		echo ";; ==========================================================================="
+		cat "${FEATURE_DIR}/${feature_name}.sb"
+	done
+}
+
 # ---------------------------------------------------------------------------
 # Control plane
 #
@@ -561,8 +594,9 @@ build_scrub_args() {
 }
 build_scrub_args
 
-# Durable profile, then agent fragments, then dynamic grants, then hard denies.
-policy_content="$(cat "$DURABLE_PROFILE")$(build_agent_policy)$(build_dynamic_policy)$(build_hard_denies)"
+# Durable profile, then agent and feature fragments, then dynamic grants, then
+# hard denies.
+policy_content="$(cat "$DURABLE_PROFILE")$(build_agent_policy)$(build_feature_policy)$(build_dynamic_policy)$(build_hard_denies)"
 
 # ---------------------------------------------------------------------------
 # Dry-run mode
@@ -599,4 +633,18 @@ if [[ -z "${NODE_EXTRA_CA_CERTS:-}" && -r /etc/ssl/certs/ca-certificates.crt ]];
 	export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 fi
 
-exec env ${scrub_args[@]+"${scrub_args[@]}"} sandbox-exec -f "$tmp_policy" "${command_args[@]}"
+docker_env=()
+if [[ $opt_docker -eq 1 ]]; then
+	# A stale DOCKER_CONTEXT or DOCKER_HOST from the parent shell would bypass
+	# the proxy at the client level; the profile still denies the real socket.
+	mkdir -p "${HOME}/.local/state/sandbox-docker"
+	# env wants its -u options before any NAME=value word.
+	docker_env=(
+		"-u" "DOCKER_CONTEXT"
+		"DOCKER_HOST=unix://${DOCKER_PROXY_SOCKET}"
+		"DOCKER_CONFIG=${HOME}/.config/sandbox-exec/docker-config"
+		"BUILDX_CONFIG=${HOME}/.local/state/sandbox-docker/buildx"
+	)
+fi
+
+exec env ${scrub_args[@]+"${scrub_args[@]}"} ${docker_env[@]+"${docker_env[@]}"} sandbox-exec -f "$tmp_policy" "${command_args[@]}"

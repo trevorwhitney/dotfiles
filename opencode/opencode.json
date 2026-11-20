@@ -15,7 +15,7 @@
       "model": "anthropic/claude-opus-5"
     },
     "explore": {
-      "model": "switchyard/explore-cheap"
+      "model": "anthropic/claude-haiku-4-5-20251001"
     }
   },
   "mcp": {

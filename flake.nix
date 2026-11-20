@@ -51,6 +51,13 @@
     slackcli.flake = false;
     deployment-tools.url = "git+ssh://git@github.com/grafana/deployment_tools?shallow=1";
     deployment-tools.flake = false;
+
+    # Docker socket proxy for agent sandboxes. To upgrade: change the tag here
+    # and `sockguardVersion` below, run `nix flake update sockguard`, then fix
+    # vendorHash in nix/packages/sockguard. Needs the Go toolchain named in its
+    # go.mod, so it builds with go_1_27 from nixpkgs-unstable.
+    sockguard.url = "github:CodesWhat/sockguard/v2.4.6";
+    sockguard.flake = false;
   };
 
   outputs =
@@ -69,11 +76,15 @@
     , nixpkgs-unstable
     , deployment-tools
     , slackcli
+    , sockguard
     , workmux
     , ...
     }:
     let
       inherit (nixpkgs) lib;
+
+      # Keep in sync with the sockguard input's tag.
+      sockguardVersion = "2.4.6";
 
       systems = [
         "x86_64-linux"
@@ -130,12 +141,33 @@
             snyk
             ;
 
-          # Stable's pre-commit lists dotnet-sdk as a check input, which drags
-          # dotnet-vmr -> swift into the Darwin closure, and
-          # swift-corelibs-xctest fails to build on aarch64-darwin (swiftc is
-          # killed during the CMake compiler check). Unstable's pre-commit is
-          # the same 4.5.1 without the dotnet dependency, and is cached.
-          inherit (unstablePackages) pre-commit;
+          # The .NET hook tests require a source-built SDK, which pulls Swift
+          # into the Darwin build. Skip those tests on Darwin.
+          pre-commit = unstablePackages.pre-commit.overridePythonAttrs (old:
+            lib.optionalAttrs base.stdenv.hostPlatform.isDarwin {
+              nativeCheckInputs = lib.remove unstablePackages.dotnetCorePackages.sdk_8_0-source old.nativeCheckInputs;
+              env = builtins.removeAttrs old.env [ "DOTNET_ROOT" "NuGetAudit" ];
+              disabledTests = old.disabledTests ++ [ "test_dotnet_" ];
+
+              # The local OrbStack proxy rejects SELinux relabeling on bind mounts.
+              postPatch = (old.postPatch or "") + ''
+                substituteInPlace pre_commit/languages/docker.py \
+                  --replace-fail \
+                  "    return (
+                        'docker', 'run'," \
+                  "    sockguard_socket = os.path.expanduser(
+                        '~/.local/state/sockguard/run/docker.sock',
+                    )
+                    via_sockguard = (
+                        os.environ.get('DOCKER_HOST') == f'unix://{sockguard_socket}'
+                        and not os.environ.get('DOCKER_CONTEXT')
+                    )
+                    mount_mode = 'rw' if via_sockguard else 'rw,Z'
+                    return (
+                        'docker', 'run'," \
+                  --replace-fail ':/src:rw,Z' ':/src:{mount_mode}'
+              '';
+            });
           # Use Loki's toolchain, which tracks its required Go patch version.
           inherit (loki.packages.${system}) loki logcli;
 
@@ -181,9 +213,13 @@
             version = slackcli.shortRev;
             go = base.go_1_26;
           };
+          sockguard = unstablePackages.callPackage ./nix/packages/sockguard {
+            src = sockguard;
+            version = sockguardVersion;
+            rev = sockguard.shortRev or "unknown";
+            go = unstablePackages.go_1_27;
+          };
           stylua = base.callPackage ./nix/packages/stylua { };
-          # Needs rustc >= 1.96, newer than stable nixpkgs provides
-          switchyard-server = unstablePackages.callPackage ./nix/packages/switchyard-server { };
 
           # Upstream workmux's check phase calls home::home_dir() and tries to
           # create directories under HOME, which fails in the Nix sandbox
@@ -278,8 +314,8 @@
           protoc-gen-gogofast
           protoc-gen-gogoslick
           slackcli
+          sockguard
           stylua
-          switchyard-server
           todoist-cli
           tw-tmux-lib
           xk6

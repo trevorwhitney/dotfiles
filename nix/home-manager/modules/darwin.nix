@@ -5,7 +5,10 @@ let
   configHome = config.xdg.configHome;
 in
 {
-  imports = [ ./live-links.nix ];
+  imports = [
+    ./live-links.nix
+    ./sockguard.nix
+  ];
 
   programs = {
     java = {
@@ -93,6 +96,14 @@ in
   xdg.configFile = {
     "sandbox-exec/agent.sb".source = ../../../sandbox-exec/agent.sb;
     "sandbox-exec/agents".source = ../../../sandbox-exec/agents;
+    "sandbox-exec/features".source = ../../../sandbox-exec/features;
+    # Docker client config for --docker sessions. Deliberately not ~/.docker,
+    # which holds registry credentials. No auths, just the plugins.
+    "sandbox-exec/docker-config/config.json".text = "{}\n";
+    "sandbox-exec/docker-config/cli-plugins/docker-compose".source =
+      config.lib.file.mkOutOfStoreSymlink "/Applications/OrbStack.app/Contents/MacOS/xbin/docker-compose";
+    "sandbox-exec/docker-config/cli-plugins/docker-buildx".source =
+      config.lib.file.mkOutOfStoreSymlink "/Applications/OrbStack.app/Contents/MacOS/xbin/docker-buildx";
     "sandbox-exec/run-sandboxed.sh" = {
       source = ../../../sandbox-exec/run-sandboxed.sh;
       executable = true;

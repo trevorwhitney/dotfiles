@@ -58,18 +58,8 @@ let
         echo "gws is already logged in"
       fi
 
-      if [[ "$(codex mcp list --json 2>/dev/null | ${pkgs.jq}/bin/jq -r '.[] | select(.name == "airbud") | .auth_status')" != "o_auth" ]]; then
-        codex mcp login airbud
-      else
-        echo "airbud (codex) is already logged in"
-      fi
-
-      if claude mcp get plugin:grafana-airbud:airbud 2>&1 | grep -q 'Needs authentication'; then
-        claude mcp login plugin:grafana-airbud:airbud
-      else
-        echo "airbud (claude) is already logged in"
-      fi
-
+      codex mcp login airbud
+      claude mcp login plugin:grafana-airbud:airbud
       gcx auth login --context ops
       gcx auth login --context dev
       
