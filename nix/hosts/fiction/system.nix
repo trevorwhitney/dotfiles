@@ -51,6 +51,7 @@ in
       ]
     ))
 
+    alertist
     argo
     ast-grep
     bat

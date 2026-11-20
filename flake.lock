@@ -39,6 +39,23 @@
         "type": "path"
       }
     },
+    "alertist": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794942521,
+        "narHash": "sha256-bNk0B51lMuq8Qn/laORZ1fdclfgBvZ/1ahvVP1Y9xjg=",
+        "ref": "refs/heads/main",
+        "rev": "04c9ca45c3a5e583706537b3663a601b2bd07c31",
+        "shallow": true,
+        "type": "git",
+        "url": "ssh://git@github.com/grafana/alertist"
+      },
+      "original": {
+        "shallow": true,
+        "type": "git",
+        "url": "ssh://git@github.com/grafana/alertist"
+      }
+    },
     "bdwgc": {
       "flake": false,
       "locked": {
@@ -632,6 +649,7 @@
       "inputs": {
         "agenix": "agenix",
         "agentmux": "agentmux",
+        "alertist": "alertist",
         "deploy-rs": "deploy-rs",
         "deployment-tools": "deployment-tools",
         "determinate": "determinate",

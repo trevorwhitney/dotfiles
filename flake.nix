@@ -47,6 +47,8 @@
     workmux.url = "github:raine/workmux/5c1ca2fce51ff4958c2a877869e15224f84905fb";
 
     # non-nix sources to build packages from
+    alertist.url = "git+ssh://git@github.com/grafana/alertist?shallow=1";
+    alertist.flake = false;
     slackcli.url = "git+ssh://git@github.com/grafana/slackcli";
     slackcli.flake = false;
     deployment-tools.url = "git+ssh://git@github.com/grafana/deployment_tools?shallow=1";
@@ -64,6 +66,7 @@
     { self
     , agenix
     , agentmux
+    , alertist
     , deploy-rs
     , determinate
     , flake-utils
@@ -185,6 +188,8 @@
           agentctl = agentmux.packages.${system}.agentctl;
           faillint = base.callPackage ./nix/packages/faillint { };
 
+          alertist = base.callPackage ./nix/packages/alertist { src = alertist; };
+
           # Migrated from overlays
           argo = base.callPackage ./nix/packages/argo { };
           change-background = base.callPackage ./nix/packages/change-background { };
@@ -281,6 +286,7 @@
 
       packages = {
         inherit (allPackages.${system})
+          alertist
           argo
           change-background
           chart-testing-3_8_0
