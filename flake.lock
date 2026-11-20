@@ -96,10 +96,10 @@
     "deployment-tools": {
       "flake": false,
       "locked": {
-        "lastModified": 1795132704,
-        "narHash": "sha256-8Vma+NydSS175gUEo9D+4/h5Io+PrSLFRqX6zx8o9O4=",
+        "lastModified": 1795202233,
+        "narHash": "sha256-HY0FahSJAkMojH2e1oGUkNn7Qil/1NYiwWuHWXN/Bzg=",
         "ref": "refs/heads/master",
-        "rev": "55695436596fb23cb812f1eed1a26427223a010c",
+        "rev": "f8c1f27784b56541f44aa720bedf4b8da5b78ac7",
         "shallow": true,
         "type": "git",
         "url": "ssh://git@github.com/grafana/deployment_tools"
@@ -381,11 +381,11 @@
         "nixpkgs-unstable": "nixpkgs-unstable"
       },
       "locked": {
-        "lastModified": 1795130965,
-        "narHash": "sha256-cb/hj6F/AHgvyEgjdFM4ngnCcdLme6UMq5UBHLtAoBs=",
+        "lastModified": 1795201258,
+        "narHash": "sha256-nPpfc76wyAWryq7IqjKn3K0zA8fgQ/tfTy0V7rqdqEI=",
         "owner": "grafana",
         "repo": "loki",
-        "rev": "aa5559bffee94041354d5e2e9b4504f373499ef8",
+        "rev": "5ba8c9d6baa40dd90b4c1b735c30a447673584f0",
         "type": "github"
       },
       "original": {
