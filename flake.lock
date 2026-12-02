@@ -96,10 +96,10 @@
     "deployment-tools": {
       "flake": false,
       "locked": {
-        "lastModified": 1796169419,
-        "narHash": "sha256-bUTn+9mDgc+xw/zGZgcgfmQ9V3fUBjjMmxCkEGjPqQk=",
+        "lastModified": 1796170205,
+        "narHash": "sha256-Six9j3Uxl1pT4x5koD35koqfhz9xjrvJI0qtHyXiync=",
         "ref": "refs/heads/master",
-        "rev": "ca70240877d4d4cbdfa0044959b7d8a92d1fabd8",
+        "rev": "d235223b670904af07727a5e15336f801417818a",
         "shallow": true,
         "type": "git",
         "url": "ssh://git@github.com/grafana/deployment_tools"
