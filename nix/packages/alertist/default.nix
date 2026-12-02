@@ -19,7 +19,7 @@ in
   version = src.shortRev;
   inherit src;
 
-  vendorHash = "sha256-8g2B54iL5VWraQLZIpQJ6sqpc4ZO1m2QIgq0rCiTj8g=";
+  vendorHash = "sha256-J27NOQ7XnR1Tlq41rfKXAxOm/zmHVv/OTgAUKdkBSYM=";
   subPackages = [ "cmd/alertist" ];
   env.CGO_ENABLED = "0";
 

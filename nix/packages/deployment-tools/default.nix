@@ -41,7 +41,7 @@ let
 
   rt = pkgs.writeShellScriptBin "rt" ''
     source ${deploymentToolsSecretsPath};
-    ${deploymentTools}/scripts/cortex/rt.sh "$@"
+    ${deploymentTools}/scripts/rt/rt.sh "$@"
   '';
 
   grafana-login = pkgs.writeShellScriptBin "grafana-login" ''
