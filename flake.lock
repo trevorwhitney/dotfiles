@@ -29,7 +29,7 @@
         ]
       },
       "locked": {
-        "lastModified": 1796082914,
+        "lastModified": 1796249863,
         "narHash": "sha256-cGpq56Qqg0gmshcAhCEFy1rl5qngDfTb+fCCeX86VLY=",
         "path": "/Users/twhitney/workspace/agentmux/agentmux",
         "type": "path"
@@ -96,15 +96,16 @@
     "deployment-tools": {
       "flake": false,
       "locked": {
-        "lastModified": 1796170205,
-        "narHash": "sha256-Six9j3Uxl1pT4x5koD35koqfhz9xjrvJI0qtHyXiync=",
-        "ref": "refs/heads/master",
-        "rev": "d235223b670904af07727a5e15336f801417818a",
+        "lastModified": 1796256419,
+        "narHash": "sha256-OBe7Ky2U0keP80cu4zVfv8dSaeWrQ0PFfw0NBcwGCk8=",
+        "ref": "master",
+        "rev": "2e1baf60a7878d2fc12293a409cb5d2796390ec2",
         "shallow": true,
         "type": "git",
         "url": "ssh://git@github.com/grafana/deployment_tools"
       },
       "original": {
+        "ref": "master",
         "shallow": true,
         "type": "git",
         "url": "ssh://git@github.com/grafana/deployment_tools"
@@ -381,11 +382,11 @@
         "nixpkgs-unstable": "nixpkgs-unstable"
       },
       "locked": {
-        "lastModified": 1796159010,
-        "narHash": "sha256-kZ27454qjIX7YYHfIpt3F0nFfN1H4LE/P16y5YIvmBA=",
+        "lastModified": 1796248480,
+        "narHash": "sha256-z52pCnEK8nJP94PsAqoCFLh6PvxExbBRsFAtBGCrgzg=",
         "owner": "grafana",
         "repo": "loki",
-        "rev": "c57ba282d60bf55d82068876d2b6c36644e3a049",
+        "rev": "711f9168d398a36db4d5225c5012159e423e525b",
         "type": "github"
       },
       "original": {

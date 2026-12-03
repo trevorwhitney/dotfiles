@@ -28,6 +28,8 @@
       "g r n": "editor::Rename", // Rename symbol
       "g r a": "editor::ToggleCodeActions", // Code actions
       "\\ o": "outline::Toggle", // Show outline
+      "\\ a": "workspace::ToggleLeftDock", // Toggle Threads
+      "\\ t": "terminal_panel::Toggle",
 
       // Leader key bindings (space is default leader)
       // File/Project Operations
@@ -36,7 +38,7 @@
       "space shift-p": "command_palette::Toggle", // Toggle command palette
       "space b": "tab_switcher::ToggleAll", // Show all buffers/tabs
       "space shift-s": "project_symbols::Toggle", // Find symbol in project
-      "space \\": "workspace::ToggleLeftDock", // Toggle file explorer
+      "space \\": "workspace::ToggleRightDock", // Toggle file explorer
       "space |": "pane::RevealInProjectPanel", // Reveal file in explorer
       "space ;": "workspace::ToggleRightDock",
 
@@ -47,8 +49,12 @@
       "space s": ["pane::DeploySearch", { "replace_enabled": true }],
 
       // AI
-      "space c c": ["agent::NewExternalAgentThread", { "agent": "codex" }],
-      "space c l": ["agent::NewExternalAgentThread", { "agent": "claude_code" }],
+      "[ t": "multi_workspace::PreviousThread",
+      "] t": "multi_workspace::NextThread",
+      "space c *": ["workspace::SendKeystrokes", "v i w cmd->"],
+      "space c f": ["workspace::SendKeystrokes", "cmd-a cmd->"],
+      "space c l": ["agent::NewExternalAgentThread", { "agent": "claude-acp" }],
+      "space c x": ["agent::NewExternalAgentThread", { "agent": "codex-acp" }],
       "space c o": [
         "agent::NewExternalAgentThread",
         {
@@ -99,7 +105,8 @@
       "space \\": "workspace::ToggleLeftDock",
       "space ;": "workspace::ToggleRightDock",
       "space f": "pane::DeploySearch", // Find in files
-      // "space c l": ["agent::NewExternalAgentThread", { "agent": "claude_code" }]
+      "space c l": ["agent::NewExternalAgentThread", { "agent": "claude-acp" }],
+      "space c x": ["agent::NewExternalAgentThread", { "agent": "codex-acp" }],
     },
   },
   {
@@ -122,6 +129,7 @@
     "context": "Editor && vim_mode == visual",
     "bindings": {
       "space f": "pane::DeploySearch", // Find in files
+      "space c *": "agent::AddSelectionToThread",
 
       // Search and Replace
       "space s": ["pane::DeploySearch", { "replace_enabled": true }],
@@ -174,6 +182,12 @@
     },
   },
   {
+    "context": "Dock > Terminal",
+    "bindings": {
+      "\\ t": "terminal_panel::Toggle",
+    },
+  },
+  {
     "context": "(GitPanel && ChangesList)",
     "bindings": {
       "\\ s": "git_panel::Close",
@@ -186,6 +200,13 @@
     },
   },
   {
+    "context": "ThreadsSidebar && not_searching",
+    "bindings": {
+      "[ t": "multi_workspace::PreviousThread",
+      "] t": "multi_workspace::NextThread",
+    },
+  },
+  {
     "context": "!ContextEditor > (Editor && mode == full)",
     "bindings": {
       "] c": "editor::GoToHunk",
@@ -194,13 +215,13 @@
   },
   // Always use tab for edit predictions. Use Enter for LSP suggestions
   {
-    "context": "(Editor && edit_prediction_conflict && showing_completions)",
+    "context": "(Editor && (edit_prediction && showing_completions))",
     "bindings": {
       "tab": "editor::AcceptEditPrediction",
     },
   },
   {
-    "context": "(Editor && edit_prediction_conflict)",
+    "context": "(Editor && (edit_prediction && (showing_completions || in_leading_whitespace)))",
     "bindings": {
       "tab": "editor::AcceptEditPrediction",
     },

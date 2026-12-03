@@ -7,45 +7,67 @@
 // custom settings, run `zed: open default settings` from the
 // command palette (cmd-shift-p / ctrl-shift-p)
 {
+  "telemetry": {
+    "diagnostics": false,
+    "metrics": false,
+    "anthropic_retention": false
+  },
+  "diff_view_style": "unified",
+  "project_panel": {
+    "dock": "right"
+  },
+  "outline_panel": {
+    "dock": "right"
+  },
+  "collaboration_panel": {
+    "dock": "right"
+  },
   "git_panel": {
+    "dock": "right",
     "tree_view": true,
   },
-  "auto_update": false,
-  "context_servers": {
-    "mcp-server-brave-search": {
-      "enabled": true,
-      "remote": false,
-      "settings": {
-        "brave_api_key": "BRAVE_API_KEY",
-      },
-    },
-    "mcp-server-grafana": {
-      "enabled": true,
-      "remote": false,
-      "settings": {
-        "grafana_url": "GRAFANA_URL",
-      },
-    },
-    "mcp-server-github": {
-      "enabled": true,
-      "remote": false,
-      "settings": {
-        "github_personal_access_token": "GITHUB_PERSONAL_ACCESS_TOKEN",
-      },
-    },
+  "git": {
+    "worktree_directory": "../..",
   },
+  "auto_update": true,
   "agent_servers": {
-    "opencode": {
-      // "type": "registry",
+    // Zed can start agents from / when no folder is open. Require a project
+    // directory so the Safehouse launcher grants access to the intended scope.
+    "codex-acp": {
       "type": "custom",
-      "command": "opencode",
-      "args": ["acp"],
-    },
-    "claude": {
-      "default_mode": "acceptEdits",
-      "env": {
-        "CLAUDE_CODE_EXECUTABLE": "/run/current-system/sw/bin/claude",
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "workdir=$(pwd -P) || exit 1\ncase \"$HOME/\" in \"${workdir%/}/\"*) echo 'Open a project folder to start a sandboxed agent.' >&2; exit 1;; esac\nPATH=\"${PATH:+$PATH:}/run/current-system/sw/bin:/opt/homebrew/bin\" exec \"$HOME/.config/sandbox-exec/run-sandboxed.sh\" \"$@\"",
+        "zed-safehouse",
+        "--agent=codex",
+        "--docker",
+        "--",
+        "/run/current-system/sw/bin/npx",
+        "--yes",
+        "--ignore-scripts",
+        "@agentclientprotocol/codex-acp@latest",
+      ],
+      "default_config_options": {
+        "mode": "agent-full-access",
+        "model": "gpt-6.2-sol",
       },
+    },
+    "claude-acp": {
+      "type": "custom",
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "workdir=$(pwd -P) || exit 1\ncase \"$HOME/\" in \"${workdir%/}/\"*) echo 'Open a project folder to start a sandboxed agent.' >&2; exit 1;; esac\nPATH=\"${PATH:+$PATH:}/run/current-system/sw/bin:/opt/homebrew/bin\" exec \"$HOME/.config/sandbox-exec/run-sandboxed.sh\" \"$@\"",
+        "zed-safehouse",
+        "--agent=claude",
+        "--docker",
+        "--",
+        "/run/current-system/sw/bin/npx",
+        "--yes",
+        "--ignore-scripts",
+        "@agentclientprotocol/claude-agent-acp@latest",
+      ],
     },
   },
   "which_key": {
@@ -56,6 +78,7 @@
   },
   "buffer_line_height": "standard",
   "agent": {
+    "dock": "left",
     "favorite_models": [
       {
         "provider": "anthropic",
@@ -66,7 +89,7 @@
       "default": "allow",
     },
     "default_profile": "write",
-    "play_sound_when_agent_done": true,
+    "play_sound_when_agent_done": "always",
     "model_parameters": [],
     "default_model": {
       "provider": "anthropic",

@@ -51,7 +51,8 @@
     alertist.flake = false;
     slackcli.url = "git+ssh://git@github.com/grafana/slackcli";
     slackcli.flake = false;
-    deployment-tools.url = "git+ssh://git@github.com/grafana/deployment_tools?shallow=1";
+    # Specify the default branch to avoid listing every remote ref.
+    deployment-tools.url = "git+ssh://git@github.com/grafana/deployment_tools?ref=master&shallow=1";
     deployment-tools.flake = false;
 
     # Docker socket proxy for agent sandboxes. To upgrade: change the tag here

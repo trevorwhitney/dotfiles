@@ -44,5 +44,5 @@
     (home-literal "/Library/Preferences/com.openai.codex.plist")
     (literal "/Library/Preferences/com.openai.codex.plist")
     (literal "/Library/Managed Preferences/com.openai.codex.plist")
-    (subpath "/etc/codex")
+    (subpath "/private/etc/codex")                                    ;; System defaults from nix-darwin; /etc is a symlink and seatbelt matches the resolved path.
 )

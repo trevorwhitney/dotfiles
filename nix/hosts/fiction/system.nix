@@ -4,6 +4,22 @@ let
   developmentTools = import ../../development-tools.nix { inherit pkgs; };
   cuaDriver = pkgs.callPackage ../../packages/cua-driver { };
 
+  codexConfig = (pkgs.formats.toml { }).generate "codex-config.toml" {
+    model = "gpt-6.2-sol";
+    model_reasoning_effort = "xhigh";
+    personality = "pragmatic";
+    service_tier = "default";
+    approval_policy = "never";
+    sandbox_mode = "danger-full-access";
+
+    features.hooks = true;
+
+    mcp_servers = {
+      airbud.url = "https://airbud-mcp-prod-1000862261726.us-central1.run.app/mcp";
+      slack.url = "https://mcp.slack.com/mcp";
+    };
+  };
+
   # Homebrew 6.0 made HOMEBREW_REQUIRE_TAP_TRUST default to true: third-party
   # taps/formulae must be trusted via `brew trust` before `brew bundle` will load
   # them. The trust file is read from "$HOME/.homebrew/trust.json" when
@@ -129,6 +145,18 @@ in
   environment.variables = {
     EDITOR = "vim";
   };
+
+  # Codex loads these defaults before its writable user config.
+  # Copy the generated file during activation because environment.etc uses symlinks.
+  system.activationScripts.etc.text = lib.mkAfter ''
+    if [[ -d /etc/codex/config.toml ]]; then
+      printf >&2 '/etc/codex/config.toml is a directory\n'
+      exit 1
+    fi
+
+    /usr/bin/install -d -m 0755 -o root -g wheel /etc/codex
+    /usr/bin/install -S -m 0644 -o root -g wheel ${codexConfig} /etc/codex/config.toml
+  '';
 
   # Seed Homebrew's tap trust file before the homebrew bundle activation step runs.
   # `mkBefore` prepends this to the `system.activationScripts.homebrew.text` block,

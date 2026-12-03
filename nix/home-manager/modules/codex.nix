@@ -11,9 +11,8 @@ in
   # in `git diff`. sandbox-exec/agents/codex.sb makes the rest of these dirs
   # read-only; keep the two lists in sync.
   #
-  # config.toml is deliberately not linked: codex appends a trust entry for
-  # every directory it opens, which would dirty the repo constantly. It stays a
-  # plain file and is the one write exception in codex.sb.
+  # Codex stores project trust and overrides in its writable user config.toml.
+  # nix-darwin installs the shared defaults at /etc/codex/config.toml.
   dotfiles.liveLinks = {
     "${homeDir}/.codex/hooks.json" = "${dotfilesPath}/codex/hooks.json";
     "${homeDir}/.codex/AGENTS.md" = "${dotfilesPath}/codex/AGENTS.md";

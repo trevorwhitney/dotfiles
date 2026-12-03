@@ -1,6 +1,6 @@
 { pkgs }:
 let
-  nodeJsPkg = pkgs.nodejs_22;
+  nodeJsPkg = pkgs.nodejs_24;
   pythonPkg = pkgs.python312.withPackages (ps: with ps; [
     gyp
     tiktoken
