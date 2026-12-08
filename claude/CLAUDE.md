@@ -14,11 +14,18 @@ If you have trouble making commits because of GPG signing, make sure the SSH_AUT
 
 Never include Claude Co-author lines in commit message or PR descriptions.
 
+## Herdr: spawning agents
+
+I run in the Herdr app and like to watch agents side by side in split panes, not in the sub-agent popup. When I ask for agents that I should see (a swarm, a demo, parallel workers), or when you start more than one agent:
+
+Start each visible agent directly as a pane, not with `hc run --bg`:
+
+- First agent: `herdr-app do tab.new --name <name> --argv '["claude"]' --task "<prompt>" --focus false` (or `codex`).
+- Further agents side by side: `herdr-app do pane.split --direction right --pane <paneId> --argv '["claude","<prompt>"]'`. Use `--direction down` to stack.
+- Each command prints the new terminal id (`tN`). Message agents with `hc send tN ...` using that id, and confirm with `herdr-app ls`.
+
+Why not `hc run --bg`: those agents are hidden sub-agents that open in a modal. Giving them a pane afterwards with `terminal.keep` works, but the terminal starts headless, so Codex picks dark-theme colors and its input box is unreadable on my light theme. Terminals started by Herdr itself get the right colors. Use `hc run --bg` only for workers I don't need to watch.
+
 ## Praise
 
 Never use the phrase "You're absolutely right" or similar sycophantic praise. Treat me like a professional colleague.
-
-## Paradev (formerly Superset)
-
-- Superset was rebranded as Paradev; I may use either name, and they mean the same thing. The `superset` and `paradev` CLIs are aliases, and the skills may be namespaced `superset:*` or `paradev:*`.
-- When I say "workspace" or "project," I mean Paradev's own concepts (a Paradev workspace: its own git worktree + agent orchestration), not a plain git worktree created with `git worktree add` plus an ad hoc subagent. Route these requests through Paradev's tooling (e.g. the `superset:orchestrate` skill). If running in a context without Paradev access, say so explicitly rather than silently substituting a hand-rolled worktree + subagent as a stand-in — that substitution is confusing because it looks similar but never shows up in Paradev.

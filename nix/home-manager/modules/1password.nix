@@ -104,6 +104,7 @@ in
           signByDefault = true;
           format = "ssh";
           key = signingKey;
+          signer = lib.mkIf cfg.host.darwin "/Applications/1Password.app/Contents/MacOS/op-ssh-sign";
         };
         settings = {
           # Used by `git log --show-signature`, `git verify-commit`, etc.

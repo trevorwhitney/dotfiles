@@ -1,0 +1,5 @@
+{
+  "title": "Split Right",
+  "place": "none",
+  "overlay": { "kind": "popup", "at": "top", "offset": 48, "width": 360, "height": 395 }
+}

@@ -49,6 +49,7 @@
     casks = [
       "1password-cli"
       "beekeeper-studio"
+      "chatgpt"
       "codex"
       "discord"
       "deadbeef@nightly"

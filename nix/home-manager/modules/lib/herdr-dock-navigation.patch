@@ -1,0 +1,349 @@
+--- a/defaults/mods/files/main.js
++++ b/defaults/mods/files/main.js
+@@ -1,7 +1,7 @@
+ // A lazy file browser for the focused pane's folder, with bounded read-only previews.
+ import { View, div, svg } from "gpui-kit";
+-import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
+-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
++import { v_flex, h_flex, Editor, EditorState, ScrollHandle } from "gpui-base";
++import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, nextCommand, run } from "herdr";
+ 
+ // The panels share data in one VM, but their host tasks belong to separate copies.
+ const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
+@@ -87,6 +87,17 @@
+   init(_props, cx) {
+     this.saved = new Map();
+     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
++    this.handle = cx.focus_handle();
++    this.scroll = ScrollHandle.new();
++    this.visible = [];
++    cx.spawn(async cx => {
++      for (;;) {
++        if (await nextCommand() !== "focus") continue;
++        this.handle.focus();
++        this.selectRow(this.visible.findIndex(row => row.path === this.cursor));
++        cx.notify();
++      }
++    });
+     this.refresh(cx);
+     cx.timer.every(500, cx => this.refreshIfDue(cx));
+   }
+@@ -146,7 +157,7 @@
+       }
+       const saved = this.saved.get(next);
+       this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
+-      this.pending = new Set(); this.marks = {}; this.show(null); this.error = null; this.limited = false;
++      this.pending = new Set(); this.marks = {}; this.cursor = null; this.show(null); this.error = null; this.limited = false;
+       this.loading = false;
+       if (saved?.file) this.show(saved.file, cx);
+     }
+@@ -250,13 +261,50 @@
+     });
+   }
+ 
++  selectRow(index) {
++    const row = this.visible[Math.max(0, index)];
++    if (!row) return;
++    this.cursor = row.path;
++    this.scroll.scroll_to_item(Math.max(0, index));
++  }
++
++  navigate(event, cx) {
++    if (!this.handle.is_focused()) return;
++    const key = event.keystroke;
++    const index = this.visible.findIndex(row => row.path === this.cursor);
++    const row = this.visible[index < 0 ? 0 : index];
++    if (key === "h") {
++      if (this.file) this.show(null);
++      else if (row?.dir && this.folders.has(row.path)) this.toggle(row.path, cx);
++      else if (row?.parent) this.selectRow(this.visible.findIndex(item => item.path === row.parent));
++      else run("pane.go", { direction: "left" });
++    } else if (!this.file && (key === "j" || key === "k")) {
++      this.selectRow(index < 0 ? 0 : Math.min(this.visible.length - 1, index + (key === "j" ? 1 : -1)));
++    } else if (!this.file && row && (key === "l" || key === "enter")) {
++      this.cursor = row.path;
++      if (!row.dir) this.show(row.path, cx);
++      else if (key === "enter" || !this.folders.has(row.path)) this.toggle(row.path, cx);
++      else if (this.visible[index + 1]?.parent === row.path) this.selectRow(index + 1);
++    } else {
++      return;
++    }
++    cx.stop_propagation();
++    cx.notify();
++  }
++
+   rows(prefix, depth, out, t) {
+     if (out.length >= TOTAL || depth > 40) return out;
+     for (const entry of this.entries.get(prefix) ?? []) {
+       if (out.length >= TOTAL) break;
+       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[under(this.root, path)];
++      this.visible.push({ path, parent: prefix, dir: entry.dir });
+       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
+-        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
++        .when(path === this.cursor, el => el.bg(t.hover).text_color(t.accent))
++        .on_click((_e, cx) => {
++          this.cursor = path;
++          if (entry.dir) this.toggle(path, cx);
++          else this.show(path, cx);
++        })
+         .child(entry.dir ? svg(`mods/files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
+         .child(svg(`mods/files/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
+         .child(div().flex_1().min_w(0).truncate().child(entry.name))
+@@ -272,7 +320,10 @@
+     const t = theme();
+     const font = this.code ? settings() : null;
+     const bare = props()?.bare === true;
++    this.visible = [];
++    const rows = this.file ? [] : this.rows("", 0, [], t);
+     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
++      .track_focus(this.handle).on_key_down((e, cx) => this.navigate(e, cx))
+       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
+       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
+         .when(bare, el => el.text_size(12.5))
+@@ -280,7 +331,7 @@
+         .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
+         .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
+         .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? "")))
+-      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
++      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll).p(6).children(rows)
+         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
+         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
+       .when(Boolean(this.file), el => el.child(this.code
+--- a/defaults/mods/files/mod.json
++++ b/defaults/mods/files/mod.json
+@@ -1 +1 @@
+-{ "place": "none" }
++{ "place": "none", "focusable": true }
+--- a/defaults/mods/sheet-side/agents.js
++++ b/defaults/mods/sheet-side/agents.js
+@@ -245,7 +245,7 @@
+       .child(mark(t, status, byPriority));
+   }
+ 
+-  rows(t, rail) {
++  rows(t, rail, track) {
+     const all = terminals();
+     if (this.persist) this.restorePins(all);
+     const list = agents().map(agent => {
+@@ -289,11 +289,11 @@
+     const ordered = [...pinned, ...rest];
+     setAgentOrder(ordered.map(({ agent }) => agent.address));
+     // A fixed cell centered in the rail: the rail is wider where window buttons sit above it.
+-    if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(h_flex().id(`agent-${a.address}`).w(36).h(26).px(1).gap(3)
++    if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(track(h_flex().id(`agent-${a.address}`).w(36).h(26).px(1).gap(3)
+       .rounded(6).flex_none().items_center().when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
+       .tooltip(`${a.space_name} · ${a.tab_name}`).on_click(() => run("pane.focus", { pane: a.pane }))
+       .child(h_flex().flex_1().min_w(0).justify_end().child(appIcon(a.program, 15, t) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
+-      .child(mark(t, a.status, true))));
++      .child(mark(t, a.status, true)), a.address, i, a.focused, () => run("pane.focus", { pane: a.pane }))));
+ 
+     const titles = labelsFor(ordered.map(({ agent }) => agent));
+     const shown = focused()?.agent;
+@@ -305,33 +305,41 @@
+       if (groups.at(-1)?.id === id) groups.at(-1).members.push(item);
+       else groups.push({ id, label: byPriority ? sections[section] : agent.space_name, members: [item], state: byPriority ? section : null });
+     }
++    let index = 0;
+     return groups.flatMap(({ id, label, members, state }) => {
+       const idle = state === "idle";
+       const open = idle ? this.idleOpen : !this.folded.has(id);
+       const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
++      const toggle = cx => {
++        if (idle) {
++          this.idleOpen = !open;
++          if (this.persist) localStorage.setItem("idle.open", String(this.idleOpen));
++        } else if (open) this.folded.add(id);
++        else this.folded.delete(id);
++        cx.notify();
++      };
+       const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
+         .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
+         .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(members.length))))
+         .rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
+-        .on_click((_e, cx) => {
+-          if (idle) {
+-            this.idleOpen = !open;
+-            if (this.persist) localStorage.setItem("idle.open", String(this.idleOpen));
+-          } else if (open) this.folded.add(id);
+-          else this.folded.delete(id);
+-          cx.notify();
+-        })
++        .on_click((_e, cx) => toggle(cx))
+         .child(div().flex_1())
+         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top, true)))
+         .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
+       const choices = helperChoices();
+-      return [header, ...(open ? members.flatMap(({ agent: a }) => {
++      return [track(header, `group-${id}`, index++, false, toggle), ...(open ? members.flatMap(({ agent: a }) => {
+         const kids = helpers.get(a.address);
+         const forced = kids.some(k => k.status === "blocked");
+         // Until the person chooses, the layout's option decides; a helper that needs you always shows.
+         const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
+-        return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
+-          ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
++        const row = this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced);
++        return [track(row, a.address, index++, a.focused, () => run("pane.focus", { pane: a.pane })),
++          ...(folded ? [] : kids.map(k => {
++            const address = k.terminal.address;
++            const helper = this.subRow(t, a.address, k, shown, listed, byPriority);
++            return track(helper, `helper-${a.address}-${address}`, index++, address === shown,
++              () => run(listed.has(address) ? "pane.focus" : "terminal.peek", { terminal: address }));
++          }))];
+       }) : [])];
+     });
+   }
+--- a/defaults/mods/sheet-side/main.js
++++ b/defaults/mods/sheet-side/main.js
+@@ -1,6 +1,6 @@
+ import { View, div, image } from "gpui-kit";
+ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+-import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
++import { agents, checking, keys, layout, nextCommand, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
+ import { AgentList, groupedBySpace } from "./agents.js";
+ import { SidebarMenu, formatShortcut, icon } from "./menus.js";
+ import { SpaceList } from "./spaces.js";
+@@ -14,10 +14,55 @@
+     const persist = !checking();
+     if (this.part === "spaces") {
+       this.spaces = new SpaceList(cx, persist);
+-      this.scroll = ScrollHandle.new();
+     } else if (this.part === "agents") {
+       this.agents = new AgentList(cx, persist);
+-    }
++    } else {
++      return;
++    }
++    this.scroll = ScrollHandle.new();
++    this.handle = cx.focus_handle();
++    this.rows = [];
++    cx.spawn(async cx => {
++      for (;;) {
++        if (await nextCommand() !== "focus") continue;
++        this.handle.focus();
++        this.selectRow(this.rows.find(row => row.id === this.cursor) ?? this.rows.find(row => row.active) ?? this.rows[0]);
++        cx.notify();
++      }
++    });
++  }
++
++  selectRow(row) {
++    if (!row) return;
++    this.cursor = row.id;
++    this.scroll.scroll_to_item(row.index);
++  }
++
++  trackRow(t, element, id, index, active, activate) {
++    this.rows.push({ id, index, active, activate });
++    return element.when(id === this.cursor, el => el.bg(t.hover).text_color(t.accent));
++  }
++
++  navigate(event, cx) {
++    const key = event.keystroke;
++    if (key === "h" || key === "l") {
++      run("pane.go", { direction: key === "h" ? "left" : "right" });
++    } else if (key === "j" || key === "k") {
++      const index = this.rows.findIndex(row => row.id === this.cursor);
++      const next = index < 0 ? 0 : Math.max(0, Math.min(this.rows.length - 1, index + (key === "j" ? 1 : -1)));
++      this.selectRow(this.rows[next]);
++    } else if (key === "enter") {
++      const row = this.rows.find(row => row.id === this.cursor) ?? this.rows[0];
++      row?.activate(cx);
++    } else {
++      return;
++    }
++    cx.stop_propagation();
++    cx.notify();
++  }
++
++  trackKeys(element) {
++    return element.track_focus(this.handle).on_key_down((e, cx) => this.navigate(e, cx));
+   }
+ 
+   button(t, id, glyph, label, action) {
+@@ -102,7 +147,8 @@
+   spaceList(t, narrow, mac, width) {
+     const searchRow = mac && !narrow && !window()?.fullscreen;
+     const allSpaces = spaces();
+-    const spaceRows = this.spaces.rows(t, narrow, allSpaces);
++    this.rows = [];
++    const spaceRows = this.spaces.rows(t, narrow, allSpaces, (...args) => this.trackRow(t, ...args));
+     const active = allSpaces.find(s => s.active)?.id;
+     if (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow) {
+       this.revealed = active;
+@@ -110,7 +156,7 @@
+       this.narrow = narrow;
+       this.revealSpace();
+     }
+-    return v_flex().size_full().min_h(0).text_size(13)
++    return this.trackKeys(v_flex().id("spaces-dock").size_full().min_h(0).text_size(13))
+       .on_window_mouse_move((e, cx) => {
+         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
+       })
+@@ -134,13 +180,15 @@
+     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
+       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
+       () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
+-    return v_flex().size_full().min_h(0).text_size(13)
++    this.rows = [];
++    const agentRows = this.agents.rows(t, narrow, (...args) => this.trackRow(t, ...args));
++    return this.trackKeys(v_flex().id("agents-dock").size_full().min_h(0).text_size(13))
+       .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(sort)))
+       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
+         .tooltip("Older versions and agents inside tmux may not report it.")
+         .child("Agents show up here once they report their status.")))
+       .child(v_flex().id("sheet-agents").flex_1().min_h(0).px(narrow ? 0 : 8)
+-        .overflow_y_scrollbar().mode("hover").children(this.agents.rows(t, narrow)))
++        .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll).children(agentRows))
+       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
+         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
+           .on_click(toggleSidebar).child("»"))));
+--- a/defaults/mods/sheet-side/mod.json
++++ b/defaults/mods/sheet-side/mod.json
+@@ -1 +1 @@
+-{ "place": "none" }
++{ "place": "none", "focusable": true }
+--- a/defaults/mods/sheet-side/spaces.js
++++ b/defaults/mods/sheet-side/spaces.js
+@@ -408,12 +408,13 @@
+   }
+ 
+   // The rows, under a header per machine once one isn't this computer.
+-  grouped(t, collapsed, sp, ms, colors) {
++  grouped(t, collapsed, sp, ms, colors, track) {
+     const rows = this.ordered(sp, ms);
+     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
+-    const draw = r => {
++    const draw = (r, index) => {
+       const fill = markFill(t, colors[r.w.id]);
+-      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
++      const element = collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
++      return track(element, r.w.id, index, r.w.active, () => run("space.select", { id: r.w.id }));
+     };
+     // Where the active space's row lands among the children this returns: the list scrolls by its direct
+     // children, and machine headers, login notes and loading rows count too.
+@@ -486,7 +487,7 @@
+             .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
+             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
+             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
+-      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
++      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map((r, i) => draw(r, before + 1 + guidance.length + i)) : [loading(m) ? loadingRow(m) : cell(empty)])];
+       const first = folded ? -1 : mine.findIndex(r => r.w.active);
+       if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
+       before += items.length;
+@@ -603,7 +604,7 @@
+       .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
+   }
+ 
+-  rows(t, collapsed, sp) {
++  rows(t, collapsed, sp, track) {
+     const ms = machines();
+     const colors = { ...(shared("space.colors") ?? {}) };
+     let changed = false;
+@@ -628,6 +629,6 @@
+       changed = true;
+     }
+     if (changed) setShared("space.colors", colors);
+-    return this.grouped(t, collapsed, sp, ms, colors);
++    return this.grouped(t, collapsed, sp, ms, colors, track);
+   }
+ }

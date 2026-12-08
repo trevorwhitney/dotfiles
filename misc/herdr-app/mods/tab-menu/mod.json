@@ -1,0 +1,8 @@
+{
+  "title": "New Tab",
+  "place": "none",
+  "overlay": {
+    "kind": "popup", "at": "top", "offset": 48, "width": 360, "height": 395,
+    "props": { "tab": true }
+  }
+}

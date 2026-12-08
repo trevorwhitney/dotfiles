@@ -29,6 +29,7 @@
       "g r a": "editor::ToggleCodeActions", // Code actions
       "\\ o": "outline::Toggle", // Show outline
       "\\ a": "workspace::ToggleLeftDock", // Toggle Threads
+      "\\ g": "git_panel::Toggle",
       "\\ t": "terminal_panel::Toggle",
 
       // Leader key bindings (space is default leader)
@@ -40,10 +41,11 @@
       "space shift-s": "project_symbols::Toggle", // Find symbol in project
       "space \\": "workspace::ToggleRightDock", // Toggle file explorer
       "space |": "pane::RevealInProjectPanel", // Reveal file in explorer
-      "space ;": "workspace::ToggleRightDock",
+      "space '": "workspace::ToggleRightDock",
+      "space ;": "workspace::ToggleLeftDock",
 
       // Formatting
-      "space =": "editor::Format", // Format document
+      "space =": "workspace::Save", // Hack to leverage format of modifications only
 
       // Search and Replace
       "space s": ["pane::DeploySearch", { "replace_enabled": true }],
@@ -104,6 +106,8 @@
     "bindings": {
       "space \\": "workspace::ToggleLeftDock",
       "space ;": "workspace::ToggleRightDock",
+      "\\ a": "workspace::ToggleLeftDock", // Toggle Threads
+      "\\ g": "git_panel::Toggle",
       "space f": "pane::DeploySearch", // Find in files
       "space c l": ["agent::NewExternalAgentThread", { "agent": "claude-acp" }],
       "space c x": ["agent::NewExternalAgentThread", { "agent": "codex-acp" }],
@@ -137,6 +141,9 @@
 
       // Debugger
       "space d e": "debugger::EvaluateSelectedText", // Evaluate selected text
+
+      // Format
+      "space =": "editor::FormatSelections", // Format selections
     },
   },
 
@@ -171,7 +178,9 @@
       "ctrl-l": "workspace::ActivatePaneRight",
 
       // Git
-      "\\ s": "git_panel::ToggleFocus",
+      "\\ shift-s": "git::DiffBranch",
+      "\\ s": "git::ViewUncommittedChanges",
+      "\\ g": "git_panel::Toggle",
     },
   },
   {

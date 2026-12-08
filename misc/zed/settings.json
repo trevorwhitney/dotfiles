@@ -10,19 +10,20 @@
   "telemetry": {
     "diagnostics": false,
     "metrics": false,
-    "anthropic_retention": false
+    "anthropic_retention": false,
   },
   "diff_view_style": "unified",
   "project_panel": {
-    "dock": "right"
+    "dock": "right",
   },
   "outline_panel": {
-    "dock": "right"
+    "dock": "right",
   },
   "collaboration_panel": {
-    "dock": "right"
+    "dock": "right",
   },
   "git_panel": {
+    "group_by": "staging",
     "dock": "right",
     "tree_view": true,
   },
@@ -78,6 +79,20 @@
   },
   "buffer_line_height": "standard",
   "agent": {
+    "sandbox_permissions": {
+      "allow_all_hosts": true,
+    },
+    "commit_message_model": {
+      "provider": "openai-subscribed",
+      "model": "gpt-6.2-sol",
+      "enable_thinking": false
+    },
+    "auto_compact": {
+      "threshold": "75%"
+    },
+    "thinking_display": "always_collapsed",
+    "max_idle_retained_threads": 7,
+    "notify_when_agent_waiting": "all_screens",
     "dock": "left",
     "favorite_models": [
       {
@@ -92,9 +107,12 @@
     "play_sound_when_agent_done": "always",
     "model_parameters": [],
     "default_model": {
-      "provider": "anthropic",
-      "model": "claude-opus-4-6-thinking-latest",
+      "effort": "xhigh",
+      "enable_thinking": true,
+      "provider": "openai-subscribed",
+      "model": "gpt-6.2-sol",
     },
+    "expand_terminal_card": false
   },
   "icon_theme": "Zed (Default)",
   "vim_mode": true,
@@ -116,7 +134,7 @@
     "light": "One Light",
     "dark": "One Dark",
   },
-  "edit_predictions": { "provider": "zed", "mode": "eager" },
+  "edit_predictions": { "allow_data_collection": "no", "provider": "zed", "mode": "eager" },
   "show_edit_predictions": true,
   "lsp": {
     "jsonnet-language-server": {
@@ -142,4 +160,6 @@
     },
   },
   "load_direnv": "shell_hook",
+  "edit_predictions_disabled_in": ["comment"],
+  "format_on_save": "modifications",
 }

@@ -1,0 +1,29 @@
+{
+  "programs": {
+    "claude": {
+      "run": [
+        "/bin/sh",
+        "-c",
+        "workdir=$(pwd -P) || exit 1\nhome_dir=$(cd \"$HOME\" && pwd -P) || exit 1\ncase \"$home_dir/\" in \"${workdir%/}/\"*) echo 'Open a project folder to start a sandboxed agent.' >&2; exit 1;; esac\nPATH=\"${PATH:+$PATH:}/run/current-system/sw/bin:/opt/homebrew/bin\" exec \"$HOME/.config/sandbox-exec/run-sandboxed.sh\" \"$@\"",
+        "herdr-sandbox",
+        "--agent=claude",
+        "--docker",
+        "--",
+        "claude"
+      ]
+    },
+    "codex": {
+      "run": [
+        "/bin/sh",
+        "-c",
+        "workdir=$(pwd -P) || exit 1\nhome_dir=$(cd \"$HOME\" && pwd -P) || exit 1\ncase \"$home_dir/\" in \"${workdir%/}/\"*) echo 'Open a project folder to start a sandboxed agent.' >&2; exit 1;; esac\nPATH=\"${PATH:+$PATH:}/run/current-system/sw/bin:/opt/homebrew/bin\" exec \"$HOME/.config/sandbox-exec/run-sandboxed.sh\" \"$@\"",
+        "herdr-sandbox",
+        "--agent=codex",
+        "--docker",
+        "--",
+        "codex",
+        "--no-daemon"
+      ]
+    }
+  }
+}

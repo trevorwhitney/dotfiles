@@ -13,6 +13,7 @@
     ../modules/env.nix
     ../modules/ghostty
     ../modules/git.nix
+    ../modules/herdr-app.nix
     ../modules/kubernetes.nix
     ../modules/tmux.nix
     ../modules/zed.nix

@@ -1,0 +1,22 @@
+{
+  "place": "none",
+  "focusable": true,
+  "cloned_from": {
+    "name": "changes",
+    "version": "0.1.21"
+  },
+  "overlay": {
+    "kind": "dialog",
+    "width": 240,
+    "height": 56
+  },
+  "palette": [
+    {
+      "title": "Open in Zed",
+      "command": "mod.open",
+      "args": { "name": "changes-zed" },
+      "group": "Space",
+      "words": "git worktree checkout editor project"
+    }
+  ]
+}
