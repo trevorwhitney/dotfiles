@@ -4,7 +4,7 @@
   pname = "slackcli";
   inherit src version;
 
-  vendorHash = "sha256-olJYlWOn+8z2Nvja0bmD9/46icQ5zK3aLPOaREK8RZM=";
+  vendorHash = "sha256-qZbbiVo3R1XkjYwlEPOnboIZwhFXmO92+HFS2OLoegY=";
 
   ldflags = [
     "-s"

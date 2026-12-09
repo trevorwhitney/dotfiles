@@ -34,10 +34,11 @@ in
     "${target}/mods/sheet-side-vim" = "${vimDocks}/sheet-side-vim";
     "${target}/mods/sheet-tabs-zed" = "${source}/mods/sheet-tabs-zed";
     "${target}/mods/split-menu" = "${source}/mods/split-menu";
+    "${target}/mods/start-work" = "${source}/mods/start-work";
     "${target}/mods/tab-menu" = "${source}/mods/tab-menu";
   };
 
-  home.activation.retireHerdrLayouts = lib.hm.dag.entryAfter [ "ensureLiveLinks" ] ''
+  home.activation.retireHerdrLinks = lib.hm.dag.entryAfter [ "ensureLiveLinks" ] ''
     herdr_layout_dir=${lib.escapeShellArg "${target}/layouts"}
     herdr_layout_source=${lib.escapeShellArg "${source}/layouts"}
     if [[ -f "$herdr_layout_dir/trevor.json" && "$(readlink "$herdr_layout_dir/trevor.json")" == "$herdr_layout_source/trevor.json" ]]; then
@@ -46,6 +47,14 @@ in
           run rm -- "$herdr_layout_dir/$layout"
         fi
       done
+    fi
+
+    herdr_mod_dir=${lib.escapeShellArg "${target}/mods"}
+    herdr_mod_source=${lib.escapeShellArg "${source}/mods"}
+    if [[ -f "$herdr_mod_dir/start-work/mod.json" &&
+          "$(readlink "$herdr_mod_dir/start-work")" == "$herdr_mod_source/start-work" &&
+          "$(readlink "$herdr_mod_dir/new-work")" == "$herdr_mod_source/new-work" ]]; then
+      run rm -- "$herdr_mod_dir/new-work"
     fi
   '';
 }

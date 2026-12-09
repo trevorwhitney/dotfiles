@@ -1,0 +1,14 @@
+{
+  "title": "Start Work",
+  "place": "none",
+  "overlay": { "kind": "dialog", "width": 580, "height": 246 },
+  "palette": [
+    {
+      "title": "Start Work…",
+      "group": "Agents",
+      "command": "mod.open",
+      "args": { "name": "start-work" },
+      "words": "agent prompt launch space repository checkout worktree branch"
+    }
+  ]
+}
