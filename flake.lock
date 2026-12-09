@@ -333,6 +333,22 @@
         "url": "https://flakehub.com/f/cachix/git-hooks.nix/0.1.941"
       }
     },
+    "herdr-app": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796769283,
+        "narHash": "sha256-3/8MH1AbiTI4IBeyai2iDFr87lbDiJ9D4fNVmayMMfA=",
+        "owner": "herdrdev",
+        "repo": "herdr-app",
+        "rev": "3190cc0edf31be95d70d2bdb169586570399a8d6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "herdrdev",
+        "repo": "herdr-app",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -655,6 +671,7 @@
         "deployment-tools": "deployment-tools",
         "determinate": "determinate",
         "flake-utils": "flake-utils_2",
+        "herdr-app": "herdr-app",
         "home-manager": "home-manager",
         "jsonnet-language-server": "jsonnet-language-server",
         "loki": "loki",

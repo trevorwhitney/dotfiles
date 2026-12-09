@@ -7,6 +7,7 @@
   nix-darwin,
   determinate,
   deploymentToolsSrc,
+  herdrSource,
   ...
 }:
 nix-darwin.lib.darwinSystem {
@@ -17,7 +18,7 @@ nix-darwin.lib.darwinSystem {
     determinate.darwinModules.default
 
     (import ./system.nix { inherit self pkgs; })
-    (import ./home-manager.nix { inherit pkgs agenix; })
+    (import ./home-manager.nix { inherit pkgs agenix herdrSource; })
 
     ./determinate.nix
     ./homebrew.nix

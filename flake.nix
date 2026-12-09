@@ -49,6 +49,8 @@
     # non-nix sources to build packages from
     alertist.url = "git+ssh://git@github.com/grafana/alertist?shallow=1";
     alertist.flake = false;
+    herdr-app.url = "github:herdrdev/herdr-app";
+    herdr-app.flake = false;
     slackcli.url = "git+ssh://git@github.com/grafana/slackcli";
     slackcli.flake = false;
     # Specify the default branch to avoid listing every remote ref.
@@ -71,6 +73,7 @@
     , deploy-rs
     , determinate
     , flake-utils
+    , herdr-app
     , home-manager
     , jsonnet-language-server
     , loki
@@ -255,6 +258,7 @@
             determinate
             ;
           deploymentToolsSrc = deployment-tools;
+          herdrSource = herdr-app;
           pkgs = allPackages.aarch64-darwin;
         };
       };

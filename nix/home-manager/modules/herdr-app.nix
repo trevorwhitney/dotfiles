@@ -1,14 +1,7 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, herdrSource, ... }:
 let
   source = "${config.home.homeDirectory}/workspace/dotfiles/dotfiles/misc/herdr-app";
   target = "${config.xdg.configHome}/herdr-app";
-
-  herdrSource = pkgs.fetchFromGitHub {
-    owner = "herdrdev";
-    repo = "herdr-app";
-    rev = "v0.1.21";
-    hash = "sha256-JC3gNoaSXypf6Zy5nukTGfYXSA1lzpIZAoTkjnBErsI=";
-  };
 
   vimDocks = pkgs.runCommand "herdr-vim-docks" { nativeBuildInputs = [ pkgs.patch ]; } ''
     mkdir -p defaults/mods "$out"

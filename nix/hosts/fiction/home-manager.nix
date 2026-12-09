@@ -1,8 +1,9 @@
-{ pkgs, agenix, ... }:
+{ pkgs, agenix, herdrSource, ... }:
 {
   home-manager = {
     useGlobalPkgs = true;
     backupFileExtension = "bak";
+    extraSpecialArgs = { inherit herdrSource; };
 
     users.twhitney = {
       # Pass our custom pkgs to home-manager modules
