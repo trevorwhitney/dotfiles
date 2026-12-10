@@ -6,7 +6,6 @@ const fields = ["Space", "Checkout", "Agent"];
 const fieldIcons = { Space: "folder", Checkout: "branch", Agent: "terminal" };
 const newWorktree = { path: null, name: "New worktree…" };
 const rowHeight = 40;
-let keysBound = false;
 
 function spaceFolder(space, allPanes) {
   const tabs = new Set(space.tabs.map(tab => tab.id));
@@ -37,18 +36,15 @@ function spaceForCheckout(folder, machine, checkouts, available) {
 
 export default class StartWork extends View {
   init(_props, cx) {
-    if (!keysBound) {
-      // Input has its own Enter, arrow and Tab bindings. Scope ours to this dialog.
-      cx.bind_keys([
-        { keystroke: "cmd-enter", action: "start_work_submit", context: "StartWork || (StartWork > Input)" },
-        { keystroke: "tab", action: "start_work_next_field", context: "StartWork > Input" },
-        { keystroke: "shift-tab", action: "start_work_previous_field", context: "StartWork > Input" },
-        { keystroke: "escape", action: "start_work_back", context: "StartWorkPicker || (StartWorkPicker > Input)" },
-        { keystroke: "up", action: "start_work_previous_choice", context: "StartWorkPicker > Input" },
-        { keystroke: "down", action: "start_work_next_choice", context: "StartWorkPicker > Input" },
-      ]);
-      keysBound = true;
-    }
+    // Herdr clears mod bindings when keys.json reloads. Bind on each dialog open.
+    cx.bind_keys([
+      { keystroke: "cmd-enter", action: "start_work_submit", context: "StartWork || (StartWork > Input)" },
+      { keystroke: "tab", action: "start_work_next_field", context: "StartWork > Input" },
+      { keystroke: "shift-tab", action: "start_work_previous_field", context: "StartWork > Input" },
+      { keystroke: "escape", action: "start_work_back", context: "StartWorkPicker || (StartWorkPicker > Input)" },
+      { keystroke: "up", action: "start_work_previous_choice", context: "StartWorkPicker > Input" },
+      { keystroke: "down", action: "start_work_next_choice", context: "StartWorkPicker > Input" },
+    ]);
     this.handle = cx.focus_handle();
     this.fieldFocus = fields.map(() => cx.focus_handle());
     this.prompt = TextareaState.new({ placeholder: "What should the agent work on?" });
@@ -119,7 +115,6 @@ export default class StartWork extends View {
         const agents = await knownAgents({ on });
         if (this.project !== project) return;
         this.agents = agents.filter(agent => agent.installed);
-        this.agentKey = this.agents.find(agent => agent.key === this.agentKey)?.key ?? this.agents[0]?.key;
         this.agentStatus = this.agents.length ? "" : "No installed agents";
       } catch (error) {
         if (this.project !== project) return;
@@ -131,7 +126,10 @@ export default class StartWork extends View {
   }
 
   get agent() {
-    return this.agents?.find(agent => agent.key === this.agentKey);
+    const agents = this.agents ?? [];
+    return agents.find(agent => agent.key === this.selectedAgentKey)
+      ?? agents.find(agent => agent.key === "codex")
+      ?? agents[0];
   }
 
   options(field) {
@@ -178,7 +176,7 @@ export default class StartWork extends View {
       this.checkout = option;
       if (option === newWorktree) this.branch.focus();
     } else if (field === "Agent") {
-      this.agentKey = option.key;
+      this.selectedAgentKey = option.key;
     }
     cx.notify();
   }

@@ -1,0 +1,28 @@
+{
+  "global": {
+    "ctrl-q": "mod.open:tmux-prefix"
+  },
+  "terminal": {
+    "ctrl-q": "mod.open:tmux-prefix"
+  },
+  "mod:tmux-prefix": {
+    "ctrl-a": "tmux-prefix.ctrl-a",
+    "ctrl-b": "tmux-prefix.ctrl-b",
+    "ctrl-c": "tmux-prefix.ctrl-c",
+    "ctrl-d": "tmux-prefix.ctrl-d",
+    "ctrl-h": "tmux-prefix.ctrl-h",
+    "ctrl-j": "tmux-prefix.ctrl-j",
+    "ctrl-k": "tmux-prefix.ctrl-k",
+    "ctrl-l": "tmux-prefix.ctrl-l",
+    "ctrl-n": "tmux-prefix.ctrl-n",
+    "ctrl-o": "tmux-prefix.ctrl-o",
+    "ctrl-p": "tmux-prefix.ctrl-p",
+    "ctrl-q": "tmux-prefix.ctrl-q",
+    "ctrl-t": "tmux-prefix.ctrl-t",
+    "ctrl-w": "tmux-prefix.ctrl-w",
+    "ctrl-x": "tmux-prefix.ctrl-x",
+    "ctrl-y": "tmux-prefix.ctrl-y",
+    "ctrl-z": "tmux-prefix.ctrl-z",
+    "escape": "tmux-prefix.escape"
+  }
+}

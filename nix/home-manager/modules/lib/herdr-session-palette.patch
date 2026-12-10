@@ -1,0 +1,160 @@
+--- a/defaults/frame/palette/main.js
++++ b/defaults/frame/palette/main.js
+@@ -4,12 +4,13 @@
+ // group. Choices are entries of their own ("Layout: Zen"); commands that need
+ // a name ask for it. Mods add entries of their own with `palette` in their
+ // mod.json. Enter runs, ↑/↓ move, Esc closes.
+-// The app's own mod: rewritten from the binary on every start.
++// This copy also searches Herdr agents and saved CLI sessions.
+ 
+ import { View, div, svg } from "gpui-kit";
+ import { v_flex, h_flex, InputState, Input } from "gpui-base";
+ import { exists, readdir, readFile } from "fs/promises";
+ import { appHome, commands, layouts, keys, run, theme, themes, settings, props, closeOverlay, openOverlay, shared, window as win } from "herdr";
++import { liveSessions, loadSessions, matchSessions, sessionCommand } from "./sessions.js";
+ 
+ // The list keeps one height while you move: rows and group titles have fixed
+ // heights, and the window shows as many as fit in LIST_H.
+@@ -277,7 +278,7 @@
+ export default class Palette extends View {
+   init(_props, cx) {
+     this.query = "";
+-    this.input = InputState.new({ placeholder: "Type a command…" });
++    this.input = InputState.new({ placeholder: "Search sessions or run a command…" });
+     this.input.on("change", (_e, cx) => { this.query = this.input.value(); this.at = 0; cx.notify(); });
+     this.input.on("submit", () => this.go(this.rows()[this.at]?.e));
+     this.input.focus();
+@@ -288,6 +289,21 @@
+     this.recent = JSON.parse(localStorage.getItem("recent") ?? "[]");
+     this.handle = cx.focus_handle();
+     this.mods = [];
++    this.savedSessions = [];
++    this.sessionUse = JSON.parse(localStorage.getItem("session-use") ?? "{}");
++    this.sessionStatus = "Loading saved sessions…";
++    cx.spawn(async (cx) => {
++      try {
++        const { entries, unavailable } = await loadSessions();
++        const selected = this.at > 0 ? this.rows()[this.at]?.e.id : null;
++        this.savedSessions = entries;
++        this.sessionStatus = unavailable.length ? `Saved sessions unavailable for ${unavailable.join(", ")}` : "";
++        if (selected) this.at = Math.max(0, this.rows().findIndex(({ e }) => e.id === selected));
++      } catch {
++        this.sessionStatus = "Saved sessions unavailable";
++      }
++      cx.notify();
++    });
+     cx.spawn(async (cx) => {
+       const mods = await modPalettes(appHome());
+       if (!mods.length) return;
+@@ -302,6 +318,14 @@
+ 
+   go(e) {
+     if (!e) return;
++    if (e.session) {
++      const other = Object.entries(this.sessionUse).filter(([id]) => id !== e.id);
++      this.sessionUse = Object.fromEntries([[e.id, Date.now()], ...other].slice(0, 50));
++      localStorage.setItem("session-use", JSON.stringify(this.sessionUse));
++      this.close();
++      run(...sessionCommand(e.session));
++      return;
++    }
+     this.recent = [e.id, ...this.recent.filter((r) => r !== e.id)].slice(0, 20);
+     localStorage.setItem("recent", JSON.stringify(this.recent));
+     this.close();
+@@ -318,15 +342,21 @@
+   // The rows to show: grouped when empty, ranked while typing.
+   rows() {
+     const all = entries(this.mods);
+-    const q = this.query.trim().toLowerCase().replace(/\s+/g, "");
++    const query = this.query.trim();
++    const q = query.toLowerCase().replace(/\s+/g, "");
++    const sessions = matchSessions([...liveSessions(), ...this.savedSessions], query, this.sessionUse)
++      .map((session) => {
++        const details = [session.terminal && "Open", session.provider, session.project].filter(Boolean).join(" · ");
++        return { e: { id: session.id, title: session.title, session, details }, head: "Recent sessions" };
++      });
+     if (!q) {
+       const recent = this.recent.map((id) => all.find((e) => e.id === id)).filter(Boolean).slice(0, 5);
+       const rest = GROUPS.slice(1).flatMap((g) => all.filter((e) => e.group === g && !recent.includes(e)));
+       const others = all.filter((e) => !GROUPS.includes(e.group) && !recent.includes(e));
+-      return [...recent.map((e) => ({ e, head: "Recent" })), ...[...rest, ...others].map((e) => ({ e, head: e.group }))];
++      return [...recent.map((e) => ({ e, head: "Recent" })), ...sessions.slice(0, 5), ...[...rest, ...others].map((e) => ({ e, head: e.group }))];
+     }
+     const rank = (e) => this.recent.indexOf(e.id);
+-    return all
++    const matchingCommands = all
+       .map((e) => {
+         const title = fuzzy(q, e.title);
+         const more = fuzzy(q, `${e.group} ${e.title} ${e.name} ${e.words}`);
+@@ -335,6 +365,12 @@
+       })
+       .filter(Boolean)
+       .sort((a, b) => b.score - a.score || (rank(a.e) < 0 ? 99 : rank(a.e)) - (rank(b.e) < 0 ? 99 : rank(b.e)));
++    const exact = (e) => [e.name, e.title.toLowerCase()].includes(query.toLowerCase());
++    return [
++      ...matchingCommands.filter(({ e }) => exact(e)),
++      ...sessions,
++      ...matchingCommands.filter(({ e }) => !exact(e)),
++    ];
+   }
+ 
+   title(t, text, hits, on) {
+@@ -396,7 +432,7 @@
+       if (head && visible(title, row)) list.push(place(h_flex(), title, row).px(14).pb(4).items_end().text_size(11).font_semibold().text_color(t.dim).child(r.head));
+       if (!visible(row, row + ROW_H)) return;
+       const on = i === this.at;
+-      const k = keyOf(r.e, bound);
++      const k = r.e.session ? null : keyOf(r.e, bound);
+       list.push(
+         place(h_flex(), row, row + ROW_H)
+           .id(`pl-${i}`)
+@@ -410,8 +446,9 @@
+           .when(on, (el) => el.bg(t.selected))
+           .hover((s) => s.bg(t.hover))
+           .on_click(() => this.go(r.e))
+-          .child(div().flex_1().min_w(0).child(this.title(t, r.e.title, r.hits, on)))
+-          .when(Boolean(this.query), (el) => el.child(div().text_size(11.5).text_color(t.dim).child(r.e.group)))
++          .child(div().flex_1().min_w(0).truncate().child(this.title(t, r.e.title, r.hits, on)))
++          .when(Boolean(r.e.session || this.query), (el) => el.child(div().max_w(215).min_w(0).truncate()
++            .text_size(11.5).text_color(t.dim).child(r.e.details ?? r.e.group)))
+           .when(Boolean(k), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(formatShortcut(k, mac)))),
+       );
+     });
+@@ -467,7 +504,8 @@
+                 cx.notify();
+               })
+               .children(fixed ? list : [v_flex().children(list)])
+-          : div().px(16).py(14).text_size(13).text_color(t.dim).child(`Nothing matches "${this.query}". Places are in the picker.`),
+-      );
+-  }
+-}
++          : div().px(16).py(14).text_size(13).text_color(t.dim).child(`No matches for "${this.query}".`),
++      )
++      .when(Boolean(this.query && this.sessionStatus), (el) => el.child(div().px(14).text_size(11).text_color(t.dim).child(this.sessionStatus)));
++  }
++}
+--- a/defaults/frame/palette/mod.json
++++ b/defaults/frame/palette/mod.json
+@@ -1 +1,5 @@
+-{ "place": "none", "title": "Command palette" }
++{
++  "place": "none",
++  "title": "Search or run",
++  "overlay": { "kind": "popup", "at": "top", "offset": 60, "width": 620, "height": 0.85 }
++}
+--- a/defaults/mods/sheet-side/main.js
++++ b/defaults/mods/sheet-side/main.js
+@@ -27,10 +27,11 @@
+   }
+ 
+   search(t, mac, width) {
+-    const hint = formatShortcut(keys().find(k => k.section === "global" && k.action === "app.palette")?.keys, mac);
++    const search = keys().find(k => k.section === "global" && k.action === "mod.open:session-palette");
++    const hint = formatShortcut(search?.keys, mac);
+     return h_flex().id("sheet-search").h(28).flex_1().min_w(0).items_center().px(9).gap(8).rounded(7)
+       .bg(t.hover).text_color(t.dim).hover(s => s.bg(t.selected).text_color(t.foreground)).cursor_pointer()
+-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("app.palette"))
++      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("mod.open", { name: "session-palette" }))
+       .child(image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
+       .child(div().flex_1().min_w(0).truncate().text_size(12.5).child("Search or run"))
+       .when(Boolean(hint) && width >= 210, el => el.child(div().flex_none().text_size(11).child(hint)));

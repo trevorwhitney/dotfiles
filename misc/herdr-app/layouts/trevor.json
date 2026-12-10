@@ -217,7 +217,7 @@
           "id": "sidebar-top",
           "type": "block",
           "content": {
-            "mod": "sheet-side",
+            "mod": "sheet-side-vim",
             "props": {
               "part": "top"
             }
@@ -310,7 +310,7 @@
           "content": {
             "mod": "sheet-tabs-zed",
             "props": {
-              "defaultPanel": "changes"
+              "pinnedPanel": "changes"
             }
           },
           "size": {
@@ -402,7 +402,7 @@
                   },
                   "min": 280,
                   "max": 900,
-                  "hidden": false,
+                  "hidden": true,
                   "padding": [
                     1,
                     0

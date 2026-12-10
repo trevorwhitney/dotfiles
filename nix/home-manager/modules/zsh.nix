@@ -167,6 +167,27 @@ in
             fi
           '')
           ''
+            # The sandbox blocks the shared Codex server's process probe.
+            unalias codex 2>/dev/null || true
+            codex() {
+              local arg
+              local -a daemon_args=(--no-daemon)
+              case "''${1-}" in
+                agents|remote-control) daemon_args=() ;;
+              esac
+              for arg in "$@"; do
+                case "$arg" in
+                  --) break ;;
+                  --no-daemon|--remote|--remote=*)
+                    daemon_args=()
+                    break
+                    ;;
+                esac
+              done
+              "$HOME/.config/sandbox-exec/run-sandboxed.sh" --agent=codex --docker /opt/homebrew/bin/codex "''${daemon_args[@]}" "$@"
+            }
+          ''
+          ''
             # oc [--session <id>] [opencode args...] — fullscreen nvim+opencode.
             # --session resumes an agentd-managed session via AGENTD_SESSION_ID;
             # every remaining argument is forwarded verbatim to the opencode
@@ -267,7 +288,6 @@ in
         sandbox-log = "/usr/bin/log stream --style compact --predicate 'sender == \"Sandbox\"' ";
         safe = "$HOME/.config/sandbox-exec/run-sandboxed.sh ";
         claude = "$HOME/.config/sandbox-exec/run-sandboxed.sh --agent=claude --docker ${pkgs.claude-code}/bin/claude --dangerously-skip-permissions ";
-        codex = "$HOME/.config/sandbox-exec/run-sandboxed.sh --agent=codex --docker /opt/homebrew/bin/codex ";
         oc-unboxed = "${pkgs.opencode}/bin/opencode ";
         opencode = "$HOME/.config/sandbox-exec/run-sandboxed.sh --agent=opencode --docker ${pkgs.opencode}/bin/opencode ";
         pi = "$HOME/.config/sandbox-exec/run-sandboxed.sh --agent=pi --docker $HOME/.npm-global/bin/pi ";

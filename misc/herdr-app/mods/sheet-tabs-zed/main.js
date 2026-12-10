@@ -276,8 +276,7 @@ export default class Tabs extends View {
       const switching = this.space !== undefined;
       this.space = space.id;
       this.pending = null;
-      const preferred = stored === undefined ? props()?.defaultPanel : stored;
-      const want = enabled.includes(preferred) ? preferred : null;
+      const want = enabled.includes(stored) ? stored : null;
       if (switching && want !== now) {
         this.showPanel(want, cx);
         return;
@@ -347,10 +346,11 @@ export default class Tabs extends View {
       this.selectedIndex = active;
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
-    const defaultPanel = props()?.defaultPanel;
+    // Older layouts use defaultPanel to keep the Changes button available.
+    const pinnedPanel = props()?.pinnedPanel ?? props()?.defaultPanel;
     const configuredPanels = shared("workspace.panels") ?? ["files", "changes"];
-    const enabled = defaultPanel && !configuredPanels.includes(defaultPanel)
-      ? [...configuredPanels, defaultPanel] : configuredPanels;
+    const enabled = pinnedPanel && !configuredPanels.includes(pinnedPanel)
+      ? [...configuredPanels, pinnedPanel] : configuredPanels;
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
