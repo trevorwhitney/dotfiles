@@ -28,50 +28,16 @@
       "g r n": "editor::Rename", // Rename symbol
       "g r a": "editor::ToggleCodeActions", // Code actions
       "\\ o": "outline::Toggle", // Show outline
-      "\\ a": "workspace::ToggleLeftDock", // Toggle Threads
-      "\\ g": "git_panel::Toggle",
-      "\\ t": "terminal_panel::Toggle",
 
       // Leader key bindings (space is default leader)
       // File/Project Operations
-      "space f": "pane::DeploySearch", // Text search in files
-      "space p": "file_finder::Toggle", // File finder
-      "space shift-p": "command_palette::Toggle", // Toggle command palette
-      "space b": "tab_switcher::ToggleAll", // Show all buffers/tabs
       "space shift-s": "project_symbols::Toggle", // Find symbol in project
-      "space \\": "workspace::ToggleRightDock", // Toggle file explorer
-      "space |": "pane::RevealInProjectPanel", // Reveal file in explorer
-      "space '": "workspace::ToggleRightDock",
-      "space ;": "workspace::ToggleLeftDock",
 
       // Formatting
       "space =": "workspace::Save", // Hack to leverage format of modifications only
 
-      // Search and Replace
-      "space s": ["pane::DeploySearch", { "replace_enabled": true }],
-
-      // AI
-      "[ t": "multi_workspace::PreviousThread",
-      "] t": "multi_workspace::NextThread",
       "space c *": ["workspace::SendKeystrokes", "v i w cmd->"],
       "space c f": ["workspace::SendKeystrokes", "cmd-a cmd->"],
-      "space c l": ["agent::NewExternalAgentThread", { "agent": "claude-acp" }],
-      "space c x": ["agent::NewExternalAgentThread", { "agent": "codex-acp" }],
-      "space c o": [
-        "agent::NewExternalAgentThread",
-        {
-          "agent": {
-            "custom": {
-              "name": "OpenCode",
-              "command": {
-                "command": "opencode",
-                "args": ["acp"],
-              },
-            },
-          },
-        },
-      ],
-      "space c z": "agent::NewThread",
 
       // Debugger
       "space d b": "debugger::StepBack", // Step back
@@ -99,26 +65,52 @@
     },
   },
 
-  // Duplicate some normal mode keybindings to also operate at the Workspace level
-  // outside of an editor pane for consistency.
   {
-    "context": "(Workspace && !Editor && !Terminal)",
+    "context": "(Editor && vim_mode == normal) || (Workspace && !Editor && !Terminal)",
     "bindings": {
-      "space \\": "workspace::ToggleLeftDock",
-      "space ;": "workspace::ToggleRightDock",
+
       "\\ a": "workspace::ToggleLeftDock", // Toggle Threads
       "\\ g": "git_panel::Toggle",
+      "\\ t": "terminal_panel::Toggle",
+      "\\ w": "git::Worktree",
+
+      "[ t": "multi_workspace::PreviousThread",
+      "] t": "multi_workspace::NextThread",
+      "[ p": "multi_workspace::PreviousProject",
+      "] p": "multi_workspace::NextProject",
+
+      "space '": "workspace::ToggleRightDock",
+      "space ;": "workspace::ToggleRightDock",
+      "space \\": "workspace::ToggleRightDock", // Toggle file explorer
+      "space |": "pane::RevealInProjectPanel", // Reveal file in explorer
+
+      "space b": "tab_switcher::ToggleAll", // Show all buffers/tabs
       "space f": "pane::DeploySearch", // Find in files
+      "space shift-f": ["pane::DeploySearch", { "replace_enabled": true }],
+      "space p": "file_finder::Toggle", // File finder
+      "space s": ["pane::DeploySearch", { "replace_enabled": true }],
+      "space shift-p": "command_palette::Toggle", // Toggle command palette
+
+      "space c z": "agent::NewThread",
       "space c l": ["agent::NewExternalAgentThread", { "agent": "claude-acp" }],
       "space c x": ["agent::NewExternalAgentThread", { "agent": "codex-acp" }],
-    },
+      "space c o": [
+        "agent::NewExternalAgentThread",
+        {
+          "agent": {
+            "custom": {
+              "name": "OpenCode",
+              "command": {
+                "command": "opencode",
+                "args": ["acp"],
+              },
+            },
+          },
+        },
+      ],
+    }
   },
-  {
-    "context": "Workspace",
-    "bindings": {
-      "\\ d": "diagnostics::Deploy",
-    },
-  },
+
   {
     "context": "Diagnostics",
     "bindings": {
@@ -178,9 +170,11 @@
       "ctrl-l": "workspace::ActivatePaneRight",
 
       // Git
-      "\\ shift-s": "git::DiffBranch",
-      "\\ s": "git::ViewUncommittedChanges",
+      "\\ shift-s": ["action::Sequence", ["git::DiffBranch", "git_panel::ShowBranchChanges"]],
+      "\\ s": ["action::Sequence", ["git::ViewUncommittedChanges", "git_panel::ShowUncommittedChanges"]],
       "\\ g": "git_panel::Toggle",
+
+      "\\ d": "diagnostics::Deploy",
     },
   },
   {
