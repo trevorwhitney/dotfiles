@@ -57,12 +57,15 @@
     deployment-tools.url = "git+ssh://git@github.com/grafana/deployment_tools?ref=master&shallow=1";
     deployment-tools.flake = false;
 
-    # Docker socket proxy for agent sandboxes. To upgrade: change the tag here
-    # and `sockguardVersion` below, run `nix flake update sockguard`, then fix
-    # vendorHash in nix/packages/sockguard. Needs the Go toolchain named in its
-    # go.mod, so it builds with go_1_27 from nixpkgs-unstable.
-    sockguard.url = "github:CodesWhat/sockguard/v2.4.6";
+    # Docker socket proxy for agent sandboxes. To upgrade, run
+    # `nix flake update sockguard`, then update `sockguardVersion` below and
+    # `vendorHash` in nix/packages/sockguard. It builds with go_1_27.
+    sockguard.url = "github:CodesWhat/sockguard";
     sockguard.flake = false;
+
+    # xsm provides cross agent messaging
+    xsm.url = "github:ysys143/xsm";
+    xsm.flake = false;
   };
 
   outputs =
@@ -85,13 +88,14 @@
     , slackcli
     , sockguard
     , workmux
+    , xsm
     , ...
     }:
     let
       inherit (nixpkgs) lib;
 
-      # Keep in sync with the sockguard input's tag.
-      sockguardVersion = "2.4.6";
+      # Keep in sync with the release in the locked sockguard input.
+      sockguardVersion = "3.5.4";
 
       systems = [
         "x86_64-linux"
@@ -229,6 +233,7 @@
             go = unstablePackages.go_1_27;
           };
           stylua = base.callPackage ./nix/packages/stylua { };
+          xsm = base.callPackage ./nix/packages/xsm { src = xsm; };
 
           # Upstream workmux's check phase calls home::home_dir() and tries to
           # create directories under HOME, which fails in the Nix sandbox
@@ -330,6 +335,7 @@
           todoist-cli
           tw-tmux-lib
           xk6
+          xsm
           ;
       };
 

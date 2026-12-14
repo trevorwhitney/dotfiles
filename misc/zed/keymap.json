@@ -23,15 +23,13 @@
     "context": "Editor && vim_mode == normal",
     "bindings": {
       // LSP / Code Navigation
-      // Note: gd, gD, K are built-in to Zed's vim mode with same keys
       "g r r": "editor::FindAllReferences", // Find all references
       "g r n": "editor::Rename", // Rename symbol
       "g r a": "editor::ToggleCodeActions", // Code actions
       "\\ o": "outline::Toggle", // Show outline
 
-      // Leader key bindings (space is default leader)
       // File/Project Operations
-      "space shift-s": "project_symbols::Toggle", // Find symbol in project
+      "space s": "project_symbols::Toggle", // Find symbol in project
 
       // Formatting
       "space =": "workspace::Save", // Hack to leverage format of modifications only
@@ -69,7 +67,7 @@
     "context": "(Editor && vim_mode == normal) || (Workspace && !Editor && !Terminal)",
     "bindings": {
 
-      "\\ a": "workspace::ToggleLeftDock", // Toggle Threads
+      "\\ a": "multi_workspace::ToggleWorkspaceSidebar",
       "\\ g": "git_panel::Toggle",
       "\\ t": "terminal_panel::Toggle",
       "\\ w": "git::Worktree",
@@ -80,7 +78,7 @@
       "] p": "multi_workspace::NextProject",
 
       "space '": "workspace::ToggleRightDock",
-      "space ;": "workspace::ToggleRightDock",
+      "space ;": "workspace::ToggleLeftDock",
       "space \\": "workspace::ToggleRightDock", // Toggle file explorer
       "space |": "pane::RevealInProjectPanel", // Reveal file in explorer
 
@@ -88,10 +86,10 @@
       "space f": "pane::DeploySearch", // Find in files
       "space shift-f": ["pane::DeploySearch", { "replace_enabled": true }],
       "space p": "file_finder::Toggle", // File finder
-      "space s": ["pane::DeploySearch", { "replace_enabled": true }],
       "space shift-p": "command_palette::Toggle", // Toggle command palette
 
       "space c z": "agent::NewThread",
+      "space c s": "agents_sidebar::ToggleThreadSwitcher", // Switch thread
       "space c l": ["agent::NewExternalAgentThread", { "agent": "claude-acp" }],
       "space c x": ["agent::NewExternalAgentThread", { "agent": "codex-acp" }],
       "space c o": [
@@ -124,11 +122,10 @@
   {
     "context": "Editor && vim_mode == visual",
     "bindings": {
-      "space f": "pane::DeploySearch", // Find in files
       "space c *": "agent::AddSelectionToThread",
 
       // Search and Replace
-      "space s": ["pane::DeploySearch", { "replace_enabled": true }],
+      "space f": ["pane::DeploySearch", { "replace_enabled": true }],
       "space *": "pane::DeploySearch", // Find in files
 
       // Debugger

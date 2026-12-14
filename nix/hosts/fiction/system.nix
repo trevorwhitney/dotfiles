@@ -9,7 +9,14 @@ let
     model_reasoning_effort = "xhigh";
     personality = "pragmatic";
     service_tier = "default";
-    approval_policy = "never";
+    # Safehouse enforces command isolation. Keep MCP consent forms interactive.
+    approval_policy.granular = {
+      sandbox_approval = false;
+      rules = false;
+      mcp_elicitations = true;
+      request_permissions = false;
+      skill_approval = false;
+    };
     sandbox_mode = "danger-full-access";
 
     features.hooks = true;
@@ -104,6 +111,7 @@ in
     unixtools.watch
     workmux
     virtualenv
+    xsm
     yq-go
 
     (pkgs.writeShellScriptBin "fix" ''

@@ -7,23 +7,18 @@
 (allow file-read* file-write*
     (home-subpath "/.codex")                                          ;; Includes auth.json; only granted to codex sessions.
     (home-subpath "/.cache/codex")
+    (home-subpath "/.xsm")                                            ;; Shared xsm session registry and message state.
 )
 
 ;; The binary is /opt/homebrew/bin/codex (alias in zsh.nix); ~/.local/bin/codex*
 ;; stays read-only via the base profile.
 
-;; Hooks, instructions, rules, skills, and plugins are code that codex loads
-;; (hooks.json runs commands; skills and rules steer the model), so a write here
-;; would persist into later sessions. The files you edit are live-linked into the
-;; dotfiles repo (nix/home-manager/modules/codex.nix); seatbelt checks the
-;; resolved target, so those edits still go through and show up in `git diff`.
-;; Everything else under these paths is read-only: install plugins and skills
-;; outside the sandbox. auth.json, sessions, and the sqlite state stay writable.
+;; The home grant lets Codex manage ~/.codex/plugins. The deny below covers
+;; standalone hooks, instructions, agents, prompts, rules, and skills.
 ;;
-;; The one exception is config.toml: codex rewrites it constantly (a trust entry
-;; per directory), so it is a plain, writable file rather than a live link.
-;; It can still carry executable settings (notify, mcp_servers), so review it
-;; occasionally. It is simply absent from this deny list.
+;; Home Manager live-links some of these files into the dotfiles repo
+;; (nix/home-manager/modules/codex.nix). Seatbelt checks the resolved target.
+;; Codex writes project trust and overrides to config.toml under the home grant.
 (deny file-write*
     (home-literal "/.codex/hooks.json")
     (home-literal "/.codex/AGENTS.md")
@@ -32,7 +27,6 @@
     (home-subpath "/.codex/prompts")
     (home-subpath "/.codex/rules")
     (home-subpath "/.codex/skills")
-    (home-subpath "/.codex/plugins")
 )
 
 ;; Later rule wins: codex maintains its bundled system skills here at startup.

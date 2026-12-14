@@ -151,7 +151,16 @@
     "grafana-airbud@grafana-ai-kit": true,
     "typescript-lsp@claude-plugins-official": true,
     "gopls-lsp@claude-plugins-official": true,
-    "lua-lsp@claude-plugins-official": true
+    "lua-lsp@claude-plugins-official": true,
+    "xsm@xsm": true
+  },
+  "extraKnownMarketplaces": {
+    "xsm": {
+      "source": {
+        "source": "github",
+        "repo": "ysys143/xsm"
+      }
+    }
   },
   "modelSettings": {
     "claude-sonnet-5": {

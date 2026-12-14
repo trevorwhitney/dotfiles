@@ -12,6 +12,7 @@
     (home-subpath "/.config/claude")
     (home-subpath "/.local/state/claude")
     (home-subpath "/.local/share/claude")
+    (home-subpath "/.xsm")                                            ;; Shared xsm session registry and message state.
 )
 
 ;; The binary comes from the Nix store (alias in zsh.nix) and updates are
@@ -26,9 +27,8 @@
     (literal "/Library/Application Support/ClaudeCode/CLAUDE.md")
 )
 
-;; Code and instructions Claude loads at startup. Read-only so a session
-;; cannot plant hooks, plugins, or skills that a later session (possibly an
-;; unsandboxed one) would run. Install or update these outside the sandbox.
+;; The home grant lets Claude Code manage ~/.claude/plugins. The deny below
+;; covers standalone hooks, commands, agents, and skills.
 ;;
 ;; settings.json and CLAUDE.md are live-linked into the dotfiles repo
 ;; (dotfiles.liveLinks). Seatbelt evaluates the resolved target, so edits to
@@ -38,12 +38,6 @@
     (home-subpath "/.claude/commands")
     (home-subpath "/.claude/agents")
     (home-subpath "/.claude/skills")
-    (home-subpath "/.claude/plugins")
-)
-
-;; Later rule wins: plugin runtime data stays writable.
-(allow file-write*
-    (home-subpath "/.claude/plugins/data")
 )
 
 ;; VS Code editor handoff metadata (for Ctrl+G).

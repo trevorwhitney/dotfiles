@@ -1,0 +1,192 @@
+--- a/xsm/identity.py
++++ b/xsm/identity.py
+@@ -33,6 +33,12 @@
+ def lstart(pid: int) -> str | None:
+     def ask():
+         out = probe.command(["ps", "-o", "lstart=", "-p", str(pid)])
++        if out is None and sys.platform == "darwin":
++            from . import darwin_process
++            started = darwin_process.start_time(pid)
++            if started is not None:
++                # Darwin ps uses the locale's %c format for lstart.
++                out = probe.command(["/bin/date", "-r", str(started), "+%c"])
+         return (out or "").strip() or None
+     return probe.remember(("lstart", pid), ask)
+
+@@ -250,27 +256,36 @@
+     return "live", "live_unverified" if unverified else "live"
+
+
++def _parent_and_comm(pid: int) -> tuple[int, str] | None:
++    out = probe.command(["ps", "-o", "ppid=,comm=", "-p", str(pid)])
++    if out is None:
++        if sys.platform == "darwin":
++            from . import darwin_process
++            return darwin_process.parent_and_comm(pid)
++        return None
++    parts = out.strip().split(None, 1)
++    if len(parts) != 2:
++        return None
++    parent, command = parts
++    try:
++        return int(parent), command.strip()
++    except ValueError:
++        return None
++
++
+ def ancestor_pid(names, max_hops: int = 10) -> int | None:
+-    """Walk up the process tree to the session process. A hook runs under a
+-    shell, so os.getppid() is the shell, not the agent (agent-comms' own
+-    drain.sh walks the same way)."""
++    """Walk up the process tree past the shell that launched the hook."""
+     pid = os.getppid()
+     for _ in range(max_hops):
+         if pid <= 1:
+             return None
+-        out = probe.command(["ps", "-o", "ppid=,comm=", "-p", str(pid)])
+-        if out is None:
++        info = _parent_and_comm(pid)
++        if info is None:
+             return None
+-        parts = out.strip().split(None, 1)
+-        if len(parts) != 2:
+-            return None
+-        parent, comm = parts
+-        if os.path.basename(comm.strip()) in names:
++        parent, command = info
++        if os.path.basename(command) in names:
+             return pid
+-        try:
+-            pid = int(parent)
+-        except ValueError:
+-            return None
++        pid = parent
+     return None
+
+
+--- /dev/null
++++ b/xsm/darwin_process.py
+@@ -0,0 +1,78 @@
++"""Read process metadata on macOS when a sandbox prevents running ps."""
++from __future__ import annotations
++
++import ctypes
++from functools import lru_cache
++from os import fsdecode
++
++# PROC_PIDTBSDINFO and struct proc_bsdinfo from <sys/proc_info.h>.
++_PROC_PIDTBSDINFO = 3
++
++
++class _BsdInfo(ctypes.Structure):
++    _fields_ = [
++        ("flags", ctypes.c_uint32),
++        ("status", ctypes.c_uint32),
++        ("xstatus", ctypes.c_uint32),
++        ("pid", ctypes.c_uint32),
++        ("ppid", ctypes.c_uint32),
++        ("uid", ctypes.c_uint32),
++        ("gid", ctypes.c_uint32),
++        ("ruid", ctypes.c_uint32),
++        ("rgid", ctypes.c_uint32),
++        ("svuid", ctypes.c_uint32),
++        ("svgid", ctypes.c_uint32),
++        ("reserved", ctypes.c_uint32),
++        ("comm", ctypes.c_char * 16),
++        ("name", ctypes.c_char * 32),
++        ("nfiles", ctypes.c_uint32),
++        ("pgid", ctypes.c_uint32),
++        ("pjobc", ctypes.c_uint32),
++        ("tdev", ctypes.c_uint32),
++        ("tpgid", ctypes.c_uint32),
++        ("nice", ctypes.c_int32),
++        ("start_seconds", ctypes.c_uint64),
++        ("start_microseconds", ctypes.c_uint64),
++    ]
++
++
++@lru_cache(maxsize=1)
++def _load_proc_pidinfo():
++    try:
++        proc_pidinfo = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidinfo
++    except (AttributeError, OSError):
++        return None
++    proc_pidinfo.argtypes = (
++        ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int,
++    )
++    proc_pidinfo.restype = ctypes.c_int
++    return proc_pidinfo
++
++
++def _process_info(pid: int) -> _BsdInfo | None:
++    proc_pidinfo = _load_proc_pidinfo()
++    if proc_pidinfo is None:
++        return None
++    try:
++        pid = int(pid)
++    except (TypeError, ValueError):
++        return None
++    if pid <= 0:
++        return None
++    info = _BsdInfo()
++    size = ctypes.sizeof(info)
++    if proc_pidinfo(pid, _PROC_PIDTBSDINFO, 0, ctypes.byref(info), size) != size:
++        return None
++    return info if info.pid == pid else None
++
++
++def parent_and_comm(pid: int) -> tuple[int, str] | None:
++    info = _process_info(pid)
++    if info and info.comm:
++        return info.ppid, fsdecode(info.comm)
++    return None
++
++
++def start_time(pid: int) -> int | None:
++    info = _process_info(pid)
++    return info.start_seconds if info and info.start_seconds else None
+--- /dev/null
++++ b/tests/test_darwin_process.py
+@@ -0,0 +1,42 @@
++"""Process identity still works when macOS blocks the ps executable."""
++import os
++import sys
++import unittest
++from unittest.mock import patch
++
++from xsm import darwin_process, identity
++
++
++class DarwinProcessTest(unittest.TestCase):
++    def test_walks_past_hook_shell_when_ps_is_unavailable(self):
++        ancestry = {42: (41, "sh"), 41: (1, "codex")}
++        with patch.object(identity.sys, "platform", "darwin"), \
++                patch.object(identity.os, "getppid", return_value=42), \
++                patch.object(identity.probe, "command", return_value=None), \
++                patch.object(darwin_process, "parent_and_comm", side_effect=ancestry.__getitem__):
++            self.assertEqual(identity.ancestor_pid({"codex"}), 41)
++            self.assertIsNone(identity.ancestor_pid({"claude"}))
++
++    @unittest.skipUnless(sys.platform == "darwin", "macOS process API")
++    def test_reads_parent_and_command_from_kernel(self):
++        parent, command = darwin_process.parent_and_comm(os.getpid())
++        self.assertEqual(parent, os.getppid())
++        self.assertTrue(command)
++
++    @unittest.skipUnless(sys.platform == "darwin", "macOS process API")
++    def test_formats_kernel_start_time_when_ps_is_unavailable(self):
++        from subprocess import check_output
++        from time import time
++
++        pid = os.getpid()
++        started = darwin_process.start_time(pid)
++        self.assertIsNotNone(started)
++        self.assertLessEqual(started, time())
++        command = identity.probe.command
++
++        def without_ps(args):
++            return None if args[0] == "ps" else command(args)
++
++        with patch.object(identity.probe, "command", side_effect=without_ps):
++            self.assertEqual(identity.lstart(pid), check_output(
++                ["/bin/date", "-r", str(started), "+%c"], text=True).strip())

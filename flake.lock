@@ -681,7 +681,8 @@
         "nixpkgs-unstable": "nixpkgs-unstable_2",
         "slackcli": "slackcli",
         "sockguard": "sockguard",
-        "workmux": "workmux"
+        "workmux": "workmux",
+        "xsm": "xsm"
       }
     },
     "slackcli": {
@@ -703,16 +704,15 @@
     "sockguard": {
       "flake": false,
       "locked": {
-        "lastModified": 1793969653,
-        "narHash": "sha256-js3f1WvB/h3Y1wdqr72QQlB5PTOshoLhnVC5ImBvKME=",
+        "lastModified": 1797045210,
+        "narHash": "sha256-w3MuTK5/QZ+GpqvsAsB7YA8PruyY/mCX0HWiDq9NflE=",
         "owner": "CodesWhat",
         "repo": "sockguard",
-        "rev": "20ebbe9211f36e93ea976464b2ebc58925edec45",
+        "rev": "71fd1ef338e1c3d1834a3b4dcb6c2770d3bf3e71",
         "type": "github"
       },
       "original": {
         "owner": "CodesWhat",
-        "ref": "v2.4.6",
         "repo": "sockguard",
         "type": "github"
       }
@@ -841,6 +841,22 @@
         "owner": "raine",
         "repo": "workmux",
         "rev": "5c1ca2fce51ff4958c2a877869e15224f84905fb",
+        "type": "github"
+      }
+    },
+    "xsm": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796977795,
+        "narHash": "sha256-gV+mLVxGxTGgXcyn4ezZD5M2E2XSzB5XqWHJnG7I10g=",
+        "owner": "ysys143",
+        "repo": "xsm",
+        "rev": "1545f3b5f325d177791e4f31559ac04129b92c45",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ysys143",
+        "repo": "xsm",
         "type": "github"
       }
     }
