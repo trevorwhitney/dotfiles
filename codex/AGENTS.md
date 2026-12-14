@@ -1,5 +1,12 @@
 # Global working preferences
 
+## Code references
+
+When referencing code in the active checkout, link to the local file and
+relevant line using Markdown, e.g. `[HTTP shutdown path](/absolute/path/to/file.go:123)`.
+Use GitHub links only for remote material such as issues, PRs, or code outside
+the checkout, or when I ask for a shareable link.
+
 ## Tool selection
 
 Prefer purpose-built CLI tools over equivalent MCP or integration tools. If the
