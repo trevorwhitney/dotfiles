@@ -1,0 +1,54 @@
+--- a/herdr-app/mods/herdr-nvim/preview.js
++++ b/herdr-app/mods/herdr-nvim/preview.js
+@@ -6,7 +6,7 @@
+ // button (mods/herdr-nvim-header) puts nvim back.
+ //
+ // Images are drawn with image(), which takes a path inside the app home: a
+-// copy goes to `mods/herdr-nvim/.cache` (hidden, so writing there reloads no
++// copy goes to `data/herdr-nvim-preview` (hidden, so writing there reloads no
+ // mod), named by its content. Mermaid blocks in markdown are drawn there too
+ // (mermaid.js), once per code and theme, so editing the text around them or
+ // reloading draws nothing again. The pictures any preview shows are kept,
+@@ -18,14 +18,14 @@
+ import * as fs from "fs/promises";
+ import { changesIn } from "./lib.js";
+ import { drawMermaid, modeOf, pngSize, splitMermaid } from "./mermaid.js";
+-import { bin, canonical, dirname, same } from "./path.js";
++import { canonical, dirname, same } from "./path.js";
+
+ const KINDS = {
+   md: "markdown", markdown: "markdown", mdx: "markdown",
+   png: "image", jpg: "image", jpeg: "image", gif: "image", webp: "image", bmp: "image", ico: "image", svg: "image",
+ };
+ const MAX_BYTES = { markdown: 2 * 1024 * 1024, image: 30 * 1024 * 1024 };
+-const CACHE = "mods/herdr-nvim/.cache";
++const CACHE = "data/herdr-nvim-preview";
+ const CACHE_KEEP = 40;
+ // Markdown's padding left and right.
+ const PAD_X = 18;
+@@ -130,17 +130,20 @@
+
+ // A file's text, or its bytes. A mod's `fs` reads only inside the home
+ // folder: a file elsewhere (/tmp, a screenshot under /private/var/folders,
+-// another drive) is copied into the cache by herdr-nvim (`app-preview
+-// --stage`), read there, then removed.
++// another drive) is staged in the writable cache and removed after reading.
+ async function readFile(file, text) {
+   const read = (path) => (text ? fs.readFile(path, "utf8") : fs.readFile(path));
+   try {
+     return await read(file);
+   } catch {
+-    const r = await exec(bin(), ["app-preview", "--stage", file]);
+-    if (r.code !== 0) throw new Error(r.stderr);
+-    const copy = r.stdout.trim();
++    const dir = `${appHome()}/${CACHE}`;
++    await fs.mkdir(dir, { recursive: true });
++    const staged = await exec("/usr/bin/mktemp", [`${dir}/.stage-XXXXXXXX`]);
++    if (staged.code !== 0) throw new Error(staged.stderr);
++    const copy = staged.stdout.trim();
+     try {
++      const result = await exec("/bin/cp", [file, copy]);
++      if (result.code !== 0) throw new Error(result.stderr);
+       return await read(copy);
+     } finally {
+       await fs.unlink(copy).catch(() => {});

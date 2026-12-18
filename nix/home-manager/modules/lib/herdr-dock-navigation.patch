@@ -197,18 +197,23 @@
 @@ -1,6 +1,6 @@
  import { View, div, image } from "gpui-kit";
  import { h_flex, v_flex, ScrollHandle } from "gpui-base";
--import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
-+import { agents, checking, keys, layout, nextCommand, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
+-import { agents, checking, hc, keys, layout, openOverlay, props, run, setShared, shared, spaces, theme, updates, window } from "herdr";
++import { agents, checking, hc, keys, layout, nextCommand, openOverlay, props, run, setShared, shared, spaces, theme, updates, window } from "herdr";
  import { AgentList, groupedBySpace } from "./agents.js";
  import { SidebarMenu, formatShortcut, icon } from "./menus.js";
  import { SpaceList } from "./spaces.js";
-@@ -14,10 +14,55 @@
+@@ -14,7 +14,6 @@
      const persist = !checking();
      if (this.part === "spaces") {
        this.spaces = new SpaceList(cx, persist);
 -      this.scroll = ScrollHandle.new();
      } else if (this.part === "agents") {
        this.agents = new AgentList(cx, persist);
+       if (shared("herd.enabled") && persist && !shared("herd.discoveryDismissed")) {
+@@ -42,7 +41,53 @@
+         refresh(cx);
+         cx.timer.every(60000, refresh);
+       }
 -    }
 +    } else {
 +      return;
@@ -260,7 +265,7 @@
    }
  
    button(t, id, glyph, label, action) {
-@@ -102,7 +147,8 @@
+@@ -127,7 +172,8 @@
    spaceList(t, narrow, mac, width) {
      const searchRow = mac && !narrow && !window()?.fullscreen;
      const allSpaces = spaces();
@@ -270,7 +275,7 @@
      const active = allSpaces.find(s => s.active)?.id;
      if (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow) {
        this.revealed = active;
-@@ -110,7 +156,7 @@
+@@ -135,7 +181,7 @@
        this.narrow = narrow;
        this.revealSpace();
      }
@@ -279,7 +284,7 @@
        .on_window_mouse_move((e, cx) => {
          if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
        })
-@@ -134,13 +180,15 @@
+@@ -171,13 +217,15 @@
      const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
        `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
        () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
@@ -294,9 +299,9 @@
        .child(v_flex().id("sheet-agents").flex_1().min_h(0).px(narrow ? 0 : 8)
 -        .overflow_y_scrollbar().mode("hover").children(this.agents.rows(t, narrow)))
 +        .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll).children(agentRows))
+       .when(!narrow && this.unpaired && !shared("herd.discoveryDismissed"), el => el.child(this.herdDiscovery(t)))
        .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
          .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
-           .on_click(toggleSidebar).child("»"))));
 --- a/defaults/mods/sheet-side/mod.json
 +++ b/defaults/mods/sheet-side/mod.json
 @@ -1 +1 @@

@@ -8,17 +8,43 @@ let
     hash = "sha512-hYyN5haRBmiYwIoGeOfpZ7NiboSXBk7rK1rUwzIMagiLXqJEiCjIw5ifZzg1OwhFwdSEcPnDJbX5vTuUq7QIyQ==";
   };
 
+  herdrNvimVersion = "1.4.0";
+  herdrNvimBundle = pkgs.fetchurl {
+    url = "https://github.com/ChmaraX/herdr-nvim/releases/download/v${herdrNvimVersion}/herdr-nvim-app-aarch64-apple-darwin.tar.gz";
+    hash = "sha256-nTCoCER8P79VfjJ0dgHJ3lgo62HR0hBP9g1aks9c+HI=";
+  };
+
+  herdrNvim = pkgs.runCommand "herdr-nvim-app-${herdrNvimVersion}" { nativeBuildInputs = [ pkgs.makeWrapper pkgs.patch ]; } ''
+    mkdir -p "$out"
+    tar -xzf ${herdrNvimBundle} --strip-components=1 -C "$out"
+    patch -d "$out" -p1 < ${./lib/herdr-nvim-preview-cache.patch}
+    patch -d "$out" -p1 < ${./lib/herdr-nvim-editor-only.patch}
+    printf '%s\n' ${herdrNvimVersion} > "$out/runtime-stamp"
+    install -m 644 ${../../../misc/herdr-app/mods/sheet-tabs-zed/herdr-nvim-header/LICENSE} "$out/LICENSE"
+
+    # The upstream launcher depends on an install record written by its installer.
+    makeWrapper "$out/bin/herdr-nvim" "$out/herdr-app/mods/herdr-nvim/bin/herdr-nvim" \
+      --unset HERDR_NVIM_PLUGIN_ROOT \
+      --set HERDR_NVIM_HOST app \
+      --set-default HERDR_APP_HOME ${lib.escapeShellArg target} \
+      --set-default HERDR_APP_BIN ${lib.escapeShellArg "${config.home.homeDirectory}/.local/bin/herdr-app"} \
+      --set-default HERDR_NVIM_CONFIG ${lib.escapeShellArg "${config.xdg.configHome}/herdr-nvim/config.toml"}
+  '';
+
   herdrMods = pkgs.runCommand "herdr-mods" { nativeBuildInputs = [ pkgs.jq pkgs.patch ]; } ''
     mkdir -p defaults/{frame,mods} "$out"
-    cp -r ${herdrSource}/defaults/mods/{sheet-side,files} defaults/mods/
+    cp -r ${herdrSource}/defaults/mods/{sheet-side,files,picker} defaults/mods/
     cp -r ${herdrSource}/defaults/frame/palette defaults/frame/
     chmod -R u+w defaults
     patch -p1 < ${./lib/herdr-dock-navigation.patch}
+    patch -p1 < ${./lib/herdr-picker-navigation.patch}
     patch -p1 < ${./lib/herdr-session-palette.patch}
     mv defaults/mods/sheet-side "$out/sheet-side-vim"
     mv defaults/mods/files "$out/files-vim"
+    mv defaults/mods/picker "$out/picker-vim"
+    install -m 644 ${../../../misc/herdr-app/mods/sheet-tabs-zed/tab-title.js} "$out/picker-vim/tab-title.js"
     mv defaults/frame/palette "$out/session-palette"
-    for mod in sheet-side-vim files-vim session-palette; do
+    for mod in sheet-side-vim files-vim picker-vim session-palette; do
       install -m 644 ${herdrSource}/LICENSE "$out/$mod/LICENSE"
     done
 
@@ -36,12 +62,16 @@ in
   imports = [ ./live-links.nix ];
 
   dotfiles.liveLinks = {
+    "${config.xdg.configHome}/herdr-nvim/config.toml" = "${source}/herdr-nvim.toml";
     "${target}/keys.json" = "${herdrMods}/keys.json";
     "${target}/programs.json" = "${source}/programs.json";
     "${target}/settings.json" = "${source}/settings.json";
     "${target}/layouts/trevor.json" = "${source}/layouts/trevor.json";
     "${target}/mods/changes-zed" = "${source}/mods/changes-zed";
     "${target}/mods/files-vim" = "${herdrMods}/files-vim";
+    "${target}/mods/herdr-nvim" = "${herdrNvim}/herdr-app/mods/herdr-nvim";
+    "${target}/mods/herdr-nvim-links" = "${source}/mods/herdr-nvim-links";
+    "${target}/mods/picker-vim" = "${herdrMods}/picker-vim";
     "${target}/mods/session-palette" = "${herdrMods}/session-palette";
     "${target}/mods/sheet-side-vim" = "${herdrMods}/sheet-side-vim";
     "${target}/mods/sheet-tabs-zed" = "${source}/mods/sheet-tabs-zed";

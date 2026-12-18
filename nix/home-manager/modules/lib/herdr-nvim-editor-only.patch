@@ -1,0 +1,83 @@
+--- a/herdr-app/mods/herdr-nvim/main.js
++++ b/herdr-app/mods/herdr-nvim/main.js
+@@ -1,6 +1,6 @@
+ // herdr-nvim for the Herdr app: the tab's nvim (a real nvim terminal, a
+ // full-height pane of the tab backed by that tab's persistent daemon) and a
+-// native file tree beside it, opened and closed together.
++// native file tree that can be shown beside it.
+ //
+ // One mod, five roles, chosen by where it is shown:
+ // - the side panel's `files` slot (the tab bar's Files button shows it): the
+@@ -14,18 +14,15 @@
+ //   (dialog.js); with props {help}: its key list (keys-help.js); with props
+ //   {bar}: the title of cmd-o's picker (pick.js); with props {card}: the
+ //   welcome and "Neovim is needed" (card.js);
+-// - an overlay, `mod.open:herdr-nvim` (cmd-e): does exactly what the Files
+-//   button does, then closes; with `tree = "nvim"` it leaves the panel alone
+-//   and asks the controller for nvim alone (`herdr-nvim.files`), so no panel
+-//   shows for a moment; without the slot in this layout, it toggles the
+-//   tab's nvim alone. On a tab whose nvim is behind another pane's zoom, it
+-//   shows nvim instead (`unhideNvim`), and the native tree beside it.
++// - an overlay, `mod.open:herdr-nvim` (cmd-e): toggles the tab's editor
++//   with its Files panel hidden on open. If the editor is behind a zoomed
++//   pane, it brings the editor into view.
+ 
+ import { View, div } from "gpui-kit";
+ import { closeOverlay, layout, props, run } from "herdr";
+ import { nvim, place } from "./lib.js";
+ import { treeMode } from "./ops.js";
+-import { hidePanel, panelState, showFiles, unhideNvim } from "./panel.js";
++import { panelState, unhideNvim } from "./panel.js";
+ import { Card } from "./card.js";
+ import { Dialog } from "./dialog.js";
+ import { KeyHelp } from "./keys-help.js";
+@@ -45,17 +42,11 @@
+     else if (overlay) {
+       cx.spawn(async () => {
+         // The tab as pressed, before any await.
+-        const at = place(), p = panelState(layout());
+-        const unhidden = Boolean(at) && unhideNvim(at.tab);
+-        // The config as it is now (a file read; the shared value follows it
+-        // only once the controller reads it).
+-        const nvimOnly = (await treeMode()) === "nvim";
+-        if (unhidden) {
+-          if (!nvimOnly && p && !p.files) showFiles(p);
+-        } else if (nvimOnly) run("herdr-nvim.files");
+-        else if (!p) await nvim("toggle", [], at);
+-        else if (p.files) hidePanel(p);
+-        else showFiles(p);
++        const at = place();
++        if (!at || !unhideNvim(at.tab)) {
++          if (panelState(layout()) || (await treeMode()) === "nvim") run("herdr-nvim.files");
++          else await nvim("toggle", [], at);
++        }
+         closeOverlay(overlay);
+       });
+     } else if (role === "sync") this.sync = new Sync(cx);
+--- a/herdr-app/mods/herdr-nvim/sync.js
++++ b/herdr-app/mods/herdr-nvim/sync.js
+@@ -99,7 +99,7 @@
+   // What the controller knows of a tab:
+   // - expect: what our own open, close or swap will show, until the app's
+   //   lists show it (`nvimOf`);
+-  // - kept: the tree key hid its tree, nvim kept (a switch back leaves it so);
++  // - kept: the editor is open with the tree hidden (a switch back leaves it so);
+   // - keepAt: when the tree key's hide was sent (the hide that follows is it);
+   // - memory: the preview Files closed, which the next Files opens again.
+   tabState(tab) {
+@@ -394,12 +394,13 @@
+ 
+   // The tree key in nvim: hide the tree when it shows (nvim stays and keeps
+   // the keyboard), else reveal.
+-  // `herdr-nvim.files` (cmd-e with `tree = "nvim"`): the tab's nvim opened or
+-  // closed; no panel.
++  // `herdr-nvim.files` (cmd-e): toggle the editor with the Files panel
++  // hidden on open. The tree key and Files button can still show it.
+   filesNvimOnly(cx) {
+     const f = focused();
+     if (!f?.tab || this.busy) return;
+     const nvimOpen = this.nvimOf(f.tab);
++    if (!nvimOpen) this.tabState(f.tab).kept = true;
+     this.act({ tab: f.tab, at: place(f), files: !nvimOpen, nvim: nvimOpen }, null, cx);
+   }
+ 

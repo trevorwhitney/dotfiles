@@ -52,12 +52,6 @@ let
         echo "gcloud is already logged in"
       fi
 
-      if ! gws auth status 2>/dev/null | ${pkgs.jq}/bin/jq -e '.token_valid == true' >/dev/null 2>&1; then
-        gws auth login
-      else
-        echo "gws is already logged in"
-      fi
-
       codex mcp login airbud
       claude mcp login plugin:grafana-airbud:airbud
       gcx auth login --context ops

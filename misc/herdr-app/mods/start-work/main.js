@@ -1,11 +1,45 @@
-import { View, div, svg } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { Button, Input, InputState, ScrollHandle, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { checking, closeOverlay, exec, knownAgents, openOverlay, panes, props, run, spaces, theme } from "herdr";
 
-const fields = ["Space", "Checkout", "Agent"];
-const fieldIcons = { Space: "folder", Checkout: "branch", Agent: "terminal" };
+const fields = ["Space", "Worktree", "Agent"];
+const fieldIcons = { Space: "folder", Worktree: "branch", Agent: "terminal" };
+const shortcuts = { Space: "p", Worktree: "w", Agent: "a" };
 const newWorktree = { path: null, name: "New worktree…" };
-const rowHeight = 40;
+const rowHeight = 46;
+
+const studio = /** @type {const} */ ({
+  light: {
+    panel: "#fdfdff", surface: "#f6f5fb", hover: "#eeebfa", border: "#e3e1ef",
+    ink: "#23233a", muted: "#595973", accent: "#5a40cc", onAccent: "#ffffff",
+    tiles: {
+      Space: { bg: "#e5eaff", ink: "#35469b" },
+      Worktree: { bg: "#e9e2ff", ink: "#523caf" },
+      Agent: { bg: "#dbf0e6", ink: "#24634e" },
+    },
+  },
+  dark: {
+    panel: "#211e2c", surface: "#2a2638", hover: "#37304c", border: "#433a56",
+    ink: "#f2edff", muted: "#c4b9d7", accent: "#c3afff", onAccent: "#241446",
+    tiles: {
+      Space: { bg: "#303e65", ink: "#becdff" },
+      Worktree: { bg: "#45346a", ink: "#dac8ff" },
+      Agent: { bg: "#29493f", ink: "#b4e4d0" },
+    },
+  },
+});
+
+function fieldTile(field, palette, size) {
+  const tile = palette.tiles[field];
+  return h_flex().size(size).flex_none().rounded(8).items_center().justify_center()
+    .bg(tile.bg).text_color(tile.ink)
+    .child(svg(`mods/workspace-chrome/${fieldIcons[field]}.svg`).size(16));
+}
+
+function keycap(keys, ink, border) {
+  return div().flex_none().px(5).py(2).rounded(5).border_1().border_color(border)
+    .text_color(ink).text_size(11).child(keys);
+}
 
 function spaceFolder(space, allPanes) {
   const tabs = new Set(space.tabs.map(tab => tab.id));
@@ -37,21 +71,36 @@ function spaceForCheckout(folder, machine, checkouts, available) {
 export default class StartWork extends View {
   init(_props, cx) {
     // Herdr clears mod bindings when keys.json reloads. Bind on each dialog open.
+    const composerContext = "StartWork || (StartWork > Input)";
+    const pickerContext = "StartWorkPicker || (StartWorkPicker > Input)";
     cx.bind_keys([
-      { keystroke: "cmd-enter", action: "start_work_submit", context: "StartWork || (StartWork > Input)" },
-      { keystroke: "tab", action: "start_work_next_field", context: "StartWork > Input" },
-      { keystroke: "shift-tab", action: "start_work_previous_field", context: "StartWork > Input" },
-      { keystroke: "escape", action: "start_work_back", context: "StartWorkPicker || (StartWorkPicker > Input)" },
+      ...fields.map(field => ({
+        keystroke: `alt-${shortcuts[field]}`,
+        action: `start_work_pick_${shortcuts[field]}`,
+        context: `${composerContext} || ${pickerContext}`,
+      })),
+      { keystroke: "cmd-enter", action: "start_work_submit", context: composerContext },
+      { keystroke: "tab", action: "start_work_next_field", context: composerContext },
+      { keystroke: "shift-tab", action: "start_work_previous_field", context: composerContext },
+      { keystroke: "escape", action: "start_work_back", context: pickerContext },
       { keystroke: "up", action: "start_work_previous_choice", context: "StartWorkPicker > Input" },
       { keystroke: "down", action: "start_work_next_choice", context: "StartWorkPicker > Input" },
+      { keystroke: "tab", action: "start_work_next_field", context: pickerContext },
+      { keystroke: "shift-tab", action: "start_work_previous_field", context: pickerContext },
     ]);
     this.handle = cx.focus_handle();
     this.fieldFocus = fields.map(() => cx.focus_handle());
+    this.submitFocus = cx.focus_handle();
     this.prompt = TextareaState.new({ placeholder: "What should the agent work on?" });
     this.branch = InputState.new({ placeholder: "feature/my-task" });
     this.search = InputState.new({ placeholder: "Type to filter…" });
     this.scroll = ScrollHandle.new();
+    this.promptFocused = true;
     this.prompt.on("change", (_e, cx) => cx.notify());
+    this.prompt.on("focus", (_e, cx) => { this.promptFocused = true; cx.notify(); });
+    this.prompt.on("blur", (_e, cx) => { this.promptFocused = false; cx.notify(); });
+    this.branch.on("focus", (_e, cx) => { this.branchFocused = true; cx.notify(); });
+    this.branch.on("blur", (_e, cx) => { this.branchFocused = false; cx.notify(); });
     this.branch.on("change", (_e, cx) => {
       this.launchError = "";
       cx.notify();
@@ -61,7 +110,9 @@ export default class StartWork extends View {
       this.scroll.scroll_to_item(0);
       cx.notify();
     });
-    this.search.on("submit", (_e, cx) => this.choose(this.matches()[this.highlight], cx));
+    this.search.on("submit", (event, cx) => {
+      if (!event.secondary) this.choose(this.matches()[this.highlight], cx);
+    });
     this.handle.focus();
     this.prompt.focus();
 
@@ -101,7 +152,7 @@ export default class StartWork extends View {
           this.checkout = checkouts.find(checkout => checkout.path === this.repoFolder) ?? checkouts[0];
           this.checkouts = [...checkouts, newWorktree];
         }
-        this.checkoutStatus = this.checkout ? "" : "Choose a checkout";
+        this.checkoutStatus = this.checkout ? "" : "Choose a worktree";
       } catch (error) {
         if (this.project !== project) return;
         this.checkoutStatus = "Worktrees unavailable";
@@ -140,7 +191,7 @@ export default class StartWork extends View {
         detail: [space.branch, space.machine, spaceFolder(space, allPanes)].filter(Boolean).join(" · "),
       }));
     }
-    if (field === "Checkout") return this.checkouts ?? [];
+    if (field === "Worktree") return this.checkouts ?? [];
     return this.agents ?? [];
   }
 
@@ -149,19 +200,40 @@ export default class StartWork extends View {
     return this.options(this.picker).filter(option => `${option.name} ${option.detail ?? ""}`.toLowerCase().includes(query));
   }
 
-  openPicker(field, cx) {
+  isSelected(field, option) {
+    if (field === "Space") return option.id === this.project?.id;
+    if (field === "Worktree") return option === this.checkout;
+    return option.key === this.agent?.key;
+  }
+
+  currentFocus() {
+    const field = this.fieldFocus.find(handle => handle.is_focused());
+    if (field) return field;
+    if (this.branchFocused) return this.branch;
+    if (this.submitFocus.is_focused()) return this.submitFocus;
+    return this.prompt;
+  }
+
+  openPicker(field, cx, source) {
+    const options = this.options(field);
+    if (!options.length || this.picker === field) return;
+    if (!this.picker) this.pickerReturn = source ?? this.currentFocus();
     this.picker = field;
     this.search.set_value("");
-    this.highlight = 0;
-    this.scroll.scroll_to_item(0);
+    this.highlight = Math.max(0, options.findIndex(option => this.isSelected(field, option)));
+    this.scroll.scroll_to_item(this.highlight);
     this.search.focus();
     cx.notify();
   }
 
-  closePicker(cx) {
-    const index = fields.indexOf(this.picker);
+  closePicker(cx, target = this.pickerReturn) {
     this.picker = null;
-    this.fieldFocus[index].focus();
+    this.pickerReturn = null;
+    const index = this.fieldFocus.indexOf(target);
+    if ((target === this.branch && this.checkout !== newWorktree)
+      || (target === this.submitFocus && (!this.ready || this.starting))
+      || (index >= 0 && !this.options(fields[index]).length)) target = this.prompt;
+    target?.focus();
     cx.notify();
   }
 
@@ -169,16 +241,25 @@ export default class StartWork extends View {
     if (!option) return;
     const field = this.picker;
     this.launchError = "";
-    this.closePicker(cx);
     if (field === "Space" && option.id !== this.project?.id) {
       this.selectSpace(option, cx);
-    } else if (field === "Checkout") {
+    } else if (field === "Worktree") {
       this.checkout = option;
-      if (option === newWorktree) this.branch.focus();
     } else if (field === "Agent") {
       this.selectedAgentKey = option.key;
     }
-    cx.notify();
+    this.closePicker(cx, option === newWorktree ? this.branch : this.pickerReturn);
+  }
+
+  moveFocus(offset, cx) {
+    const current = this.picker ? this.fieldFocus[fields.indexOf(this.picker)] : this.currentFocus();
+    const order = [this.prompt, ...this.fieldFocus.filter((_, index) => this.options(fields[index]).length)];
+    if (this.checkout === newWorktree) order.push(this.branch);
+    if (this.ready && !this.starting) order.push(this.submitFocus);
+    const index = order.indexOf(current);
+    const target = index < 0 ? this.prompt : order[(index + offset + order.length) % order.length];
+    if (this.picker) this.closePicker(cx, target);
+    else target.focus();
   }
 
   get ready() {
@@ -270,80 +351,125 @@ export default class StartWork extends View {
     cx.notify();
   }
 
-  renderPicker(t) {
+  renderPicker(palette) {
+    const field = this.picker;
     const options = this.matches();
-    return v_flex().id("start-work-picker").track_focus(this.handle).key_context("StartWorkPicker")
-      .on_action("start_work_back", (_e, cx) => this.closePicker(cx))
-      .on_action("start_work_previous_choice", (_e, cx) => this.moveHighlight(-1, cx))
-      .on_action("start_work_next_choice", (_e, cx) => this.moveHighlight(1, cx))
-      .flex_1().min_h(0).gap(8)
-      .child(Input.new(this.search).h(34).px(10).rounded(6).border_1().border_color(t.input).bg(t.background))
-      .child(v_flex().id("start-work-options").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(options.map((option, index) => v_flex().id(`start-work-option-${index}`).h(rowHeight).flex_none()
-          .justify_center().px(9).rounded(6).cursor_pointer()
-          .when(index === this.highlight, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
-          .on_click((_e, cx) => this.choose(option, cx))
-          .child(div().truncate().child(option.name))
-          .when(Boolean(option.detail), el => el.child(div().truncate().text_size(11).text_color(t.dim).child(option.detail)))))
-        .when(!options.length, el => el.child(div().px(9).py(6).text_color(t.dim).child("No matches"))));
+    return v_flex().id("start-work-picker").flex_1().min_h(0).gap(10)
+      .child(h_flex().justify_between().items_center()
+        .child(h_flex().items_center().gap(10)
+          .child(fieldTile(field, palette, 34))
+          .child(div().text_size(23).font_semibold().child(`Choose ${field === "Agent" ? "an" : "a"} ${field.toLowerCase()}`)))
+        .child(Button.new("start-work-back").h(32).px(8).rounded(7)
+          .bg(palette.surface).text_color(palette.ink).hover(s => s.bg(palette.hover))
+          .accessibility_label("Back to Start Work (Escape)").on_click((_e, cx) => this.closePicker(cx))
+          .child(h_flex().gap(6).items_center().child("Back").child(keycap("Esc", palette.muted, palette.border)))))
+      .child(Input.new(this.search).accessibility_label(`Filter ${field.toLowerCase()} choices`)
+        .h(38).px(11).rounded(8).border_1().border_color(palette.accent).bg(palette.surface).text_color(palette.ink))
+      .child(v_flex().id("start-work-options").role("list_box").accessibility_label(`${field} choices`)
+        .flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll)
+        .children(options.map((option, index) => {
+          const selected = this.isSelected(field, option);
+          return h_flex().id(`start-work-option-${index}`).role("list_box_option").aria_selected(selected)
+            .h(rowHeight).flex_none().items_center().gap(10).px(8).rounded(8).cursor_pointer()
+            .when(index === this.highlight, el => el.bg(palette.hover).aria_active_descendant())
+            .hover(s => s.bg(palette.hover)).on_click((_e, cx) => this.choose(option, cx))
+            .child(fieldTile(field, palette, 29))
+            .child(v_flex().flex_1().min_w(0)
+              .child(div().truncate().font_semibold().child(option.name))
+              .when(Boolean(option.detail), el => el.child(div().truncate().text_size(11).text_color(palette.muted).child(option.detail))))
+            .when(selected, el => el.child(div().flex_none().text_color(palette.accent).child("✓")));
+        }))
+        .when(!options.length, el => el.child(div().px(8).py(6).text_color(palette.muted).child("No matches"))))
+      .child(h_flex().flex_none().gap(7).items_center().text_size(11).text_color(palette.muted)
+        .child(keycap("↑↓", palette.muted, palette.border)).child("Navigate")
+        .child(keycap("↵", palette.muted, palette.border)).child("Select"));
   }
 
-  renderFooter(t) {
+  renderSelectors(palette) {
     const values = [
       this.project.name,
       this.checkoutStatus || this.checkout?.name,
       this.agentStatus || this.agent?.name,
     ];
-    const ready = this.ready && !this.starting;
-    const selectors = h_flex().flex_1().min_w(0).gap(5).items_center()
+    return h_flex().flex_none().min_w(0).gap(8)
       .children(fields.map((field, index) => {
         const value = values[index] ?? "";
-        const label = `${field}: ${value}`;
-        return Button.new(`start-work-field-${index}`).track_focus(this.fieldFocus[index]).tab_index(index + 2)
+        const key = shortcuts[field].toUpperCase();
+        const label = `${field}: ${value} (⌥${key})`;
+        return Button.new(`start-work-field-${index}`).track_focus(this.fieldFocus[index]).tab_index(index + 1)
           .accessibility_label(label).tooltip(label).disabled(!this.options(field).length)
-          .flex_initial().min_w(0).max_w(150).h(32).px(8).rounded(7).bg(t.surface)
-          .hover(s => s.bg(t.hover)).on_click((_e, cx) => this.openPicker(field, cx))
-          .child(h_flex().min_w(0).gap(5).items_center()
-            .child(svg(`mods/workspace-chrome/${fieldIcons[field]}.svg`).size(14).flex_none().text_color(t.muted))
-            .child(div().min_w(0).truncate().child(value))
-            .child(svg("mods/workspace-chrome/chevron-down.svg").size(11).flex_none().text_color(t.muted)));
+          .flex_1().min_w(0).h(54).px(8).rounded(10).border_1().border_color(palette.border)
+          .bg(palette.surface).text_color(palette.ink).hover(s => s.bg(palette.hover))
+          .focus(s => s.border_color(palette.accent).bg(palette.hover))
+          .on_click((_e, cx) => this.openPicker(field, cx, this.fieldFocus[index]))
+          .child(h_flex().w_full().min_w(0).gap(7).items_center()
+            .child(fieldTile(field, palette, 31))
+            .child(v_flex().flex_1().min_w(0)
+              .child(div().text_size(11).font_semibold().text_color(palette.muted).child(field))
+              .child(div().min_w(0).truncate().font_semibold().child(value)))
+            .child(keycap(`⌥${key}`, palette.muted, palette.border))
+            .child(svg("mods/workspace-chrome/chevron-down.svg").size(9).flex_none().text_color(palette.muted)));
       }));
-
-    return h_flex().gap(10).items_center()
-      .child(selectors)
-      .child(div().flex_none().px(6).py(3).rounded(5).border_1().border_color(t.border)
-        .text_size(11).text_color(t.muted).child("⌘↵"))
-      .child(Button.new("start-work-submit").tab_index(5).size(34).flex_none().rounded_full()
-        .accessibility_label("Start work").tooltip("Start work (⌘↵)")
-        .bg(t.solid).text_color(t.solid_foreground).disabled(!ready).opacity(ready ? 1 : 0.5)
-        .hover(s => s.opacity(0.85)).on_click((_e, cx) => this.start(cx))
-        .child(div().text_size(21).child("↑")));
   }
 
-  render() {
+  renderFooter(palette, error, errorColor) {
+    const ready = this.ready && !this.starting;
+    let detail = "";
+    if (this.starting) detail = "Starting work…";
+    else if (this.checkout === newWorktree) detail = "Create a new worktree";
+    else if (this.checkout && this.repoFolder) detail = this.checkout.path === this.repoFolder ? "Primary checkout" : "Linked worktree";
+    const ink = ready ? palette.onAccent : palette.muted;
+    return h_flex().flex_none().gap(10).items_center()
+      .child(h_flex().flex_1().min_w(0).gap(7).items_center()
+        .when(Boolean(error || detail), el => el.child(div().size(6).flex_none().rounded_full().bg(error ? errorColor : palette.accent)))
+        .child(div().min_w(0).truncate().text_size(12).text_color(error ? errorColor : palette.muted)
+          .when(Boolean(error), el => el.tooltip(error)).child(error || detail)))
+      .child(Button.new("start-work-submit").track_focus(this.submitFocus).tab_index(fields.length + 2)
+        .h(38).px(11).flex_none().rounded(9).border_1().border_color(ready ? palette.accent : palette.border)
+        .accessibility_label("Start work").tooltip("Start work (⌘↵)").disabled(!ready)
+        .bg(ready ? palette.accent : palette.hover).text_color(ink).focus(s => s.border_color(palette.ink))
+        .hover(s => s.opacity(0.88)).on_click((_e, cx) => this.start(cx))
+        .child(h_flex().gap(8).items_center()
+          .child(div().font_semibold().child("Start work"))
+          .child(keycap("⌘↵", ink, ink))));
+  }
+
+  render(cx) {
     const t = theme();
-    const panel = v_flex().id("start-work")
-      .w_full().h_full().p(14).gap(8).bg(t.popover).text_color(t.foreground).text_size(13);
-    if (this.picker) {
-      return panel.child(div().text_size(15).font_semibold().child(`Choose ${this.picker.toLowerCase()}`))
-        .child(this.renderPicker(t));
+    const palette = cx.theme().is_dark ? studio.dark : studio.light;
+    const panel = v_flex().id("start-work").track_focus(this.handle)
+      .key_context(this.picker ? "StartWorkPicker" : "StartWork")
+      .w_full().h_full().p(20).gap(12).bg(palette.panel).text_color(palette.ink).text_size(13)
+      .on_action("start_work_next_field", (_e, cx) => this.moveFocus(1, cx))
+      .on_action("start_work_previous_field", (_e, cx) => this.moveFocus(-1, cx));
+    for (const field of fields) {
+      panel.on_action(`start_work_pick_${shortcuts[field]}`, (_e, cx) => this.openPicker(field, cx));
     }
-    panel.track_focus(this.handle).key_context("StartWork")
-      .on_action("start_work_submit", (_e, cx) => this.start(cx))
-      .on_action("start_work_next_field", () => window.focus_next())
-      .on_action("start_work_previous_field", () => window.focus_prev());
-    if (!this.project) return panel.child(div().text_color(t.muted).child("Open a Herdr space to start work."));
+    if (this.picker) {
+      return panel.on_action("start_work_back", (_e, cx) => this.closePicker(cx))
+        .on_action("start_work_previous_choice", (_e, cx) => this.moveHighlight(-1, cx))
+        .on_action("start_work_next_choice", (_e, cx) => this.moveHighlight(1, cx))
+        .child(this.renderPicker(palette));
+    }
+    panel.on_action("start_work_submit", (_e, cx) => this.start(cx))
+      .child(h_flex().h(68).flex_none().items_center().justify_between()
+        .child(div().text_size(34).font_bold().child("Start work"))
+        .child(image("mods/start-work/studio.png").w(144).h(75).flex_none()));
+    if (!this.project) return panel.child(div().text_color(palette.muted).child("Open a Herdr space to start work."));
 
     const error = this.launchError || this.checkoutError || this.agentError;
     return panel
       .child(Textarea.new(this.prompt).tab_index(0).accessibility_label("Prompt")
-        .flex_1().min_h(52).px(4).py(6).text_size(14))
-      .when(this.checkout === newWorktree, el => el.child(v_flex().gap(4)
-        .child(div().text_size(11).text_color(t.muted).child("Branch name"))
-        .child(Input.new(this.branch).tab_index(1).accessibility_label("Branch name")
-          .h(32).px(9).rounded(6).border_1().border_color(t.input).bg(t.background))))
-      .when(Boolean(error), el => el.child(div().text_size(11).text_color(t.ansi1).child(error)))
-      .child(div().h(1).flex_none().bg(t.border))
-      .child(this.renderFooter(t));
+        .flex_1().min_h(55).px(12).py(10).rounded(10).border_1()
+        .border_color(this.promptFocused ? palette.accent : palette.border)
+        .bg(palette.surface).text_color(palette.ink).text_size(15))
+      .child(this.renderSelectors(palette))
+      .when(this.checkout === newWorktree, el => el.child(h_flex().flex_none().gap(10).items_center()
+        .child(div().text_size(12).font_semibold().text_color(palette.muted).child("Branch name"))
+        .child(Input.new(this.branch).tab_index(fields.length + 1).accessibility_label("Branch name")
+          .flex_1().min_w(0).h(33).px(9).rounded(8).border_1()
+          .border_color(this.branchFocused ? palette.accent : palette.border)
+          .bg(palette.surface).text_color(palette.ink))))
+      .child(this.renderFooter(palette, error, t.ansi1));
   }
 }

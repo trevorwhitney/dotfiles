@@ -1,7 +1,7 @@
 {
   "title": "Start Work",
   "place": "none",
-  "overlay": { "kind": "dialog", "width": 580, "height": 246 },
+  "overlay": { "kind": "dialog", "width": 650, "height": 355 },
   "palette": [
     {
       "title": "Start Work…",

@@ -377,10 +377,7 @@
                           "id": "files",
                           "type": "block",
                           "content": {
-                            "mod": "files-vim",
-                            "props": {
-                              "bare": true
-                            }
+                            "mod": "herdr-nvim"
                           }
                         },
                         {
@@ -398,7 +395,7 @@
                     }
                   ],
                   "size": {
-                    "px": 368
+                    "px": 300
                   },
                   "min": 280,
                   "max": 900,
@@ -453,6 +450,26 @@
       "resizable": false
     }
   ],
+  "floating": [
+    {
+      "id": "pane-navigation",
+      "content": { "mod": "herdr-nvim-links" },
+      "edge": "bottom",
+      "align": "end"
+    },
+    {
+      "id": "herdr-nvim-sync",
+      "content": {
+        "mod": "herdr-nvim",
+        "props": {
+          "role": "sync"
+        }
+      },
+      "edge": "bottom",
+      "align": "end"
+    }
+  ],
+  "link_handlers": ["herdr-nvim-links"],
   "background": "chrome",
   "terminal_padding": [
     6,

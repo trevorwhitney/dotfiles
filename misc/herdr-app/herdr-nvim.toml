@@ -1,0 +1,8 @@
+[sidebar]
+# Start the system Neovim with the Herdr pane navigation mappings.
+nvim_bin = "/Users/twhitney/.config/herdr-app/mods/herdr-nvim-links/nvim"
+nvim_env = ["TW_AGENT_MODE=herdr"]
+
+[app]
+# Use the same shortcut in Neovim and the native Files panel.
+tree_key = "<leader><Bslash>"

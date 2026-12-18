@@ -17,8 +17,11 @@
     "cmd-shift-l": "layout.switch",
     "cmd-n": "space.new",
     "cmd-shift-n": "mod.open:start-work",
+    "cmd-e": "mod.open:herdr-nvim",
+    "cmd-shift-e": "herdr-nvim.reveal",
+    "cmd-o": "herdr-nvim.pick",
     "cmd-shift-o": "mod.open:changes-zed",
-    "cmd-p": "mod.open:picker",
+    "cmd-p": "mod.open:picker-vim",
     "cmd-shift-p": "app.palette",
     "cmd-,": "app.settings",
     "cmd-d": "mod.open:split-menu",
@@ -64,6 +67,12 @@
     "ctrl-7": "space.select:7",
     "ctrl-8": "space.select:8",
     "ctrl-9": "space.select:9"
+  },
+  "layout:trevor": {
+    "ctrl-h": "herdr-nvim-links.h",
+    "ctrl-j": "herdr-nvim-links.j",
+    "ctrl-k": "herdr-nvim-links.k",
+    "ctrl-l": "herdr-nvim-links.l"
   },
   "terminal": {
     "cmd-f": "terminal.search",

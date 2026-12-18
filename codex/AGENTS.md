@@ -2,10 +2,9 @@
 
 ## Code references
 
-When referencing code in the active checkout, link to the local file and
-relevant line using Markdown, e.g. `[HTTP shutdown path](/absolute/path/to/file.go:123)`.
-Use GitHub links only for remote material such as issues, PRs, or code outside
-the checkout, or when I ask for a shareable link.
+Print local file references as full absolute paths, one per line.
+Append `:line` when available. Use inline code and reserve Markdown
+hyperlinks for remote references.
 
 ## Tool selection
 

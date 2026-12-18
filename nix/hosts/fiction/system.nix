@@ -73,7 +73,9 @@ in
         cloud-sql-proxy
       ]
     ))
+    ssm-session-manager-plugin
 
+    acpx
     alertist
     argo
     ast-grep

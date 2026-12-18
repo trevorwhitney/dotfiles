@@ -2,6 +2,7 @@
 {
   imports = [
     ../modules/1password.nix
+    ../modules/acpx.nix
     ../modules/agentd.nix
     ../modules/agento11y.nix
     ../modules/android.nix

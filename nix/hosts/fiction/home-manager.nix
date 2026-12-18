@@ -1,8 +1,23 @@
 { pkgs, agenix, herdrSource, ... }:
+let
+  backupHomeManagerFile = pkgs.writeShellApplication {
+    name = "backup-home-manager-file";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      target="$1"
+      backup_dir="$(mktemp -d -- "$target.bak.XXXXXXXX")"
+      if ! mv -- "$target" "$backup_dir/"; then
+        rmdir -- "$backup_dir"
+        exit 1
+      fi
+      printf 'Backed up %s to %s/\n' "$target" "$backup_dir"
+    '';
+  };
+in
 {
   home-manager = {
     useGlobalPkgs = true;
-    backupFileExtension = "bak";
+    backupCommand = "${backupHomeManagerFile}/bin/backup-home-manager-file";
     extraSpecialArgs = { inherit herdrSource; };
 
     users.twhitney = {

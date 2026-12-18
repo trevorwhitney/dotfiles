@@ -398,6 +398,7 @@
 ;; ---------------------------------------------------------------------------
 
 (allow file-read* file-write*
+    (home-subpath "/.acpx")                                           ;; ACP client config, sessions, and queues.
     (home-subpath "/.config/agentd")                                  ;; Shared agent daemon state/config.
     (home-prefix "/.local/state/agentd")                              ;; agentd state dir plus the sibling agentd.db and its
                                                                       ;; SQLite -wal/-shm sidecars; consult jobs read and write

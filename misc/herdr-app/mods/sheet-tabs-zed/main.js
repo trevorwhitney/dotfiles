@@ -2,27 +2,12 @@ import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
-import PaneHeader from "./pane-header.js";
+import PaneHeader from "./herdr-nvim-header/main.js";
 import { containsPointer, moveTerminal, paneGrip } from "./pane-move.js";
+import { tabTitle } from "./tab-title.js";
 
-
-// Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
-const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 const TAB_HEIGHT = 35;
 const PANE_DRAG_DISTANCE = 6;
-
-// A tab Herdr named (unnamed, or after its program) follows its agent's live
-// title, as the agents list does; a name the person gave stays.
-function label(tab, lead) {
-  const prog = lead?.program?.name;
-  const base = tab.named ? tab.name : prog ?? "Terminal";
-  if (!lead?.program?.agent) return base;
-  const live = clean(lead.title);
-  // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
-  const path = /^[~/]|^[A-Za-z]:\\/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
-  const telling = live && live !== lead.terminal && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== lead.program.key;
-  return (tab.name === prog || !tab.named) && telling ? live : base;
-}
 
 // Black or white text, whichever reads better on a program's background.
 function inkOn(hex) {
@@ -73,6 +58,10 @@ export default class Tabs extends View {
     this.shown = [];
     this.widths = new Map();
     this.edges = { left: [], right: [] };
+  }
+
+  async close(cx) {
+    await this.header?.close(cx);
   }
 
   // The scroll position only settles after layout: look once things have moved.
@@ -268,7 +257,7 @@ export default class Tabs extends View {
 
   // The first space follows the saved layout clicks. Only a space switch
   // restores a panel from the tab row's own store.
-  syncPanel(space, panel, body, enabled, cx) {
+  syncPanel(space, panel, body, enabled, nvimFiles, cx) {
     if (!space || !panel) return;
     const now = shownPanel(panel, body);
     const stored = savedPanels()[space.id];
@@ -276,8 +265,9 @@ export default class Tabs extends View {
       const switching = this.space !== undefined;
       this.space = space.id;
       this.pending = null;
-      const want = enabled.includes(stored) ? stored : null;
-      if (switching && want !== now) {
+      const want = enabled.includes(stored) && !(nvimFiles && stored === "files") ? stored : null;
+      // The Neovim controller follows the active tab's editor pane.
+      if (switching && want !== now && !(nvimFiles && now === "files" && want === null)) {
         this.showPanel(want, cx);
         return;
       }
@@ -285,7 +275,7 @@ export default class Tabs extends View {
     if (this.pending && this.pending.want !== now) return;
     this.pending = null;
     // Keep choices for panels available in a different composition.
-    if (now !== null || typeof stored !== "string" || enabled.includes(stored)) {
+    if (!(nvimFiles && now === "files") && (now !== null || typeof stored !== "string" || enabled.includes(stored))) {
       this.savePanel(space.id, now);
     }
   }
@@ -315,14 +305,14 @@ export default class Tabs extends View {
           .text_color(t.foreground).when(i === this.menu.at, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
           .on_click(() => pick(tab))
           .child(div().size(14).flex_none().when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14))))
-          .child(div().flex_1().min_w(0).truncate().child(label(tab, lead)))
+          .child(div().flex_1().min_w(0).truncate().child(tabTitle(tab, lead)))
           .when(tab.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
           .when(tab.status === "blocked" || tab.status === "done", el => el.child(div().size(6).rounded(3).flex_none().bg(t[tab.status])));
       }));
   }
 
   render(cx) {
-    if (this.header) return this.header.render();
+    if (this.header) return this.header.render(cx);
     const t = theme();
     if (this.menu) return this.renderMenu(t);
     const space = spaces().find(p => p.active);
@@ -349,8 +339,9 @@ export default class Tabs extends View {
     // Older layouts use defaultPanel to keep the Changes button available.
     const pinnedPanel = props()?.pinnedPanel ?? props()?.defaultPanel;
     const configuredPanels = shared("workspace.panels") ?? ["files", "changes"];
-    const enabled = pinnedPanel && !configuredPanels.includes(pinnedPanel)
-      ? [...configuredPanels, pinnedPanel] : configuredPanels;
+    const nvimFiles = findNode(root, "files")?.content?.mod === "herdr-nvim";
+    const enabled = [...new Set([...configuredPanels, ...(pinnedPanel ? [pinnedPanel] : [])])];
+    if (nvimFiles && shared("herdr-nvim.tree") !== "nvim" && !enabled.includes("files")) enabled.unshift("files");
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -387,7 +378,7 @@ export default class Tabs extends View {
       const chips = tabPanes.flatMap((pane, index) => pane.terminal
         ? [this.paneChip(pane, tabPanes.length > 1 ? String(index + 1) : "⠿", space.id, t)] : []);
       const program = lead?.program;
-      const name = label(c, lead);
+      const name = tabTitle(c, lead);
       const programSheet = c.active && sheetColor;
       const ink = c.active ? sheetInk ?? t.foreground : t.muted;
       const squeeze = c.active && narrowTab;
@@ -451,7 +442,7 @@ export default class Tabs extends View {
     const fade = side => div().absolute().top(0).h_full().w(36).when(side === "left", el => el.left(0)).when(side === "right", el => el.right(0))
       .child(globalThis.window.paint_path(rect, Background.linear_gradient(side === "left" ? 270 : 90, `${t.chrome}00`, t.chrome)).absolute().top(0).left(0).size_full());
     const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
-    this.syncPanel(space, panel, body, enabled, cx);
+    this.syncPanel(space, panel, body, enabled, nvimFiles, cx);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex().id(`panel-${id}`).h(28).px(9).gap(6).flex_none().items_center().rounded(7)

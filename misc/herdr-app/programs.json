@@ -22,7 +22,9 @@
         "--docker",
         "--",
         "codex",
-        "--no-daemon"
+        "--no-daemon",
+        "-c",
+        "developer_instructions=\"This session is running in Herdr Desktop. In replies, render local code references as visible absolute paths with a line number when available, for example `/path/to/file.lua:42`. Put each reference on its own line so Herdr can detect it on Cmd-click and open it in the tab's Neovim. Use inline code for the path and reserve Markdown hyperlinks for non-local destinations.\""
       ]
     }
   }

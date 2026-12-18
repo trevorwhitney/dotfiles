@@ -12,5 +12,6 @@
   "terminal_cell_width": 1,
   "terminal_scroll_speed": 1,
   "minimum_contrast": 1,
-  "font": "JetBrainsMono Nerd Font"
+  "font": "JetBrainsMono Nerd Font",
+  "ui_font": "SF Pro"
 }

@@ -1,0 +1,9 @@
+#!/bin/sh
+
+# Only the server needs the mappings. The remote UI and CLI probes can run as-is.
+if [ "$1" = "--headless" ] && [ "$2" = "--listen" ]; then
+  export HERDR_NAVIGATION_LUA="$(dirname "$0")/navigation.lua"
+  set -- --cmd 'lua dofile(vim.env.HERDR_NAVIGATION_LUA)' "$@"
+fi
+
+exec /run/current-system/sw/bin/nvim "$@"

@@ -14,4 +14,30 @@
     ];
     shell = pkgs.zsh;
   };
+
+  launchd.user.agents."local.llama-sweep".serviceConfig = {
+    Label = "local.llama-sweep";
+    ProgramArguments = [
+      "${pkgs.llama-cpp}/bin/llama-server"
+      "-hf"
+      "sweepai/sweep-next-edit-1.5B"
+      "--hf-file"
+      "sweep-next-edit-1.5b.q8_0.v2.gguf"
+      "--alias"
+      "sweep-next-edit-1.5B"
+      "--host"
+      "127.0.0.1"
+      "--port"
+      "8000"
+      "--ctx-size"
+      "8192"
+      "--parallel"
+      "1"
+      "--n-gpu-layers"
+      "all"
+    ];
+    RunAtLoad = true;
+    KeepAlive = true;
+    StandardErrorPath = "${config.users.users.twhitney.home}/.llama-sweep.stderr.log";
+  };
 }

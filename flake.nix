@@ -47,6 +47,8 @@
     workmux.url = "github:raine/workmux/5c1ca2fce51ff4958c2a877869e15224f84905fb";
 
     # non-nix sources to build packages from
+    acpx.url = "github:openclaw/acpx";
+    acpx.flake = false;
     alertist.url = "git+ssh://git@github.com/grafana/alertist?shallow=1";
     alertist.flake = false;
     herdr-app.url = "github:herdrdev/herdr-app";
@@ -70,6 +72,7 @@
 
   outputs =
     { self
+    , acpx
     , agenix
     , agentmux
     , alertist
@@ -196,6 +199,7 @@
           agentctl = agentmux.packages.${system}.agentctl;
           faillint = base.callPackage ./nix/packages/faillint { };
 
+          acpx = base.callPackage ./nix/packages/acpx { src = acpx; };
           alertist = base.callPackage ./nix/packages/alertist { src = alertist; };
 
           # Migrated from overlays
@@ -296,6 +300,7 @@
 
       packages = {
         inherit (allPackages.${system})
+          acpx
           alertist
           argo
           change-background

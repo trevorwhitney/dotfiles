@@ -1,0 +1,34 @@
+{
+  "agents": {
+    "claude": {
+      "argv": [
+        "/bin/sh",
+        "-c",
+        "workdir=$(pwd -P) || exit 1\ncase \"$HOME/\" in \"${workdir%/}/\"*) echo 'Run acpx from a project directory to start a sandboxed agent.' >&2; exit 1;; esac\nPATH=\"${PATH:+$PATH:}/run/current-system/sw/bin:/opt/homebrew/bin\" exec \"$HOME/.config/sandbox-exec/run-sandboxed.sh\" \"$@\"",
+        "acpx-safehouse",
+        "--agent=claude",
+        "--docker",
+        "--",
+        "/run/current-system/sw/bin/npx",
+        "--yes",
+        "--ignore-scripts",
+        "@agentclientprotocol/claude-agent-acp@latest"
+      ]
+    },
+    "codex": {
+      "argv": [
+        "/bin/sh",
+        "-c",
+        "workdir=$(pwd -P) || exit 1\ncase \"$HOME/\" in \"${workdir%/}/\"*) echo 'Run acpx from a project directory to start a sandboxed agent.' >&2; exit 1;; esac\nPATH=\"${PATH:+$PATH:}/run/current-system/sw/bin:/opt/homebrew/bin\" exec \"$HOME/.config/sandbox-exec/run-sandboxed.sh\" \"$@\"",
+        "acpx-safehouse",
+        "--agent=codex",
+        "--docker",
+        "--",
+        "/run/current-system/sw/bin/npx",
+        "--yes",
+        "--ignore-scripts",
+        "@agentclientprotocol/codex-acp@latest"
+      ]
+    }
+  }
+}
